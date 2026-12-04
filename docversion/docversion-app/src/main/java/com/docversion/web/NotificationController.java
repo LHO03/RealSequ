@@ -16,6 +16,7 @@ import java.util.Map;
  * (read의 404는 예외가 아니라 "이미 읽음/없음" 반환값 기반 조건이므로 여기서 직접 처리한다.)
  */
 @RestController
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="docversion.modules.versioning",havingValue="true",matchIfMissing=true)
 @RequestMapping("/api")
 public class NotificationController {
 

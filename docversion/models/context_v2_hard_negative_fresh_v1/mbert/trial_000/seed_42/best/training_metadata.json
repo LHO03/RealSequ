@@ -1,0 +1,45 @@
+{
+  "model_key": "mbert",
+  "model_id": "google-bert/bert-base-multilingual-cased",
+  "revision": "3f076fdb1ab68d5b2880cb87a0886f315b8146f8",
+  "trial": {
+    "learning_rate": 2e-05,
+    "effective_batch_size": 8,
+    "epochs": 10,
+    "max_length": 512
+  },
+  "seed": 42,
+  "best_epoch": 10,
+  "labels": [
+    "O",
+    "B-NAME",
+    "I-NAME",
+    "B-PHONE",
+    "I-PHONE",
+    "B-EMAIL",
+    "I-EMAIL",
+    "B-ADDRESS",
+    "I-ADDRESS",
+    "B-URL",
+    "I-URL",
+    "B-RRN",
+    "I-RRN"
+  ],
+  "trial_digest": "a14213b501a7427f8396184ba8d7194ae35f082b799cf6b1b45d35c8202869fc",
+  "validation_score": 1.0,
+  "environment": {
+    "python": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]",
+    "platform": "Windows-10-10.0.26200-SP0",
+    "packages": {
+      "torch": "2.8.0+cu128",
+      "transformers": "4.57.3",
+      "accelerate": "1.11.0",
+      "tokenizers": "0.22.1",
+      "sentencepiece": "0.2.1",
+      "huggingface-hub": "0.36.0",
+      "numpy": "2.2.6",
+      "psutil": "7.1.0",
+      "matplotlib": "3.10.7"
+    }
+  }
+}

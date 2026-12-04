@@ -15,6 +15,10 @@
     <description>RD-SRS-9.x 문서 형상관리 구현체 + Spring Boot 배선. dlp-core(5.x)를 조립한다.</description>
 
     <dependencies>
+        <dependency>
+            <groupId>com.docversion</groupId>
+            <artifactId>ai-core</artifactId>
+        </dependency>
         <!-- 08/17 - RD-SRS-5.x 탐지 엔진. 의존은 이 방향으로만 존재한다.
              dlp-core는 이 모듈을 참조하지 않으며 DB 접근 계층도 알지 못한다. -->
         <dependency>

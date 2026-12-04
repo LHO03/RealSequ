@@ -75,62 +75,80 @@ public final class RuleBasedScanner implements SensitiveDataScanner {
 
     @Override
     public ScanResult scan(ScanRequest request) {
+        return scanDetailed(request).result();
+    }
+
+    /** Returns coverage explicitly, so callers never need to parse a human-readable note. */
+    public DetailedScan scanDetailed(ScanRequest request) {
         // 계약상 예외를 밖으로 던지지 않는다. 탐지 실패가 버전 생성이나
         // 다른 검사기를 중단시켜서는 안 되므로 UNDETERMINED로 감싼다.
         try {
             return doScan(request);
         } catch (RuntimeException e) {
-            return ScanResult.undetermined(NAME,
-                    "탐지 중 오류: " + e.getClass().getSimpleName() + " - " + e.getMessage());
+            return new DetailedScan(ScanResult.undetermined(NAME,
+                    "탐지 중 오류: " + e.getClass().getSimpleName()), ScanCoverage.UNAVAILABLE);
         }
     }
 
-    private ScanResult doScan(ScanRequest request) {
+    public record DetailedScan(ScanResult result, ScanCoverage coverage) {
+    }
+
+    private DetailedScan doScan(ScanRequest request) {
         if (request == null) {
-            return ScanResult.undetermined(NAME, "요청이 없습니다");
+            return new DetailedScan(ScanResult.undetermined(NAME, "요청이 없습니다"),
+                    ScanCoverage.UNAVAILABLE);
         }
 
         List<PatternRule> rules = ruleProvider.activeRules();
         if (rules == null || rules.isEmpty()) {
             // 규칙이 하나도 없으면 "민감하지 않음"이 아니라 판정 불가다.
             // 규칙 적재 실패를 안전으로 오인하면 전 문서가 통과해버린다.
-            return ScanResult.undetermined(NAME, "활성 규칙이 없습니다");
+            return new DetailedScan(ScanResult.undetermined(NAME, "활성 규칙이 없습니다"),
+                    ScanCoverage.UNAVAILABLE);
         }
 
         String text = request.text();
         StringBuilder note = new StringBuilder();
+        boolean incomplete = false;
 
         if (text.length() > MAX_TEXT_CHARS) {
             note.append("텍스트가 길어 앞 ").append(MAX_TEXT_CHARS)
                 .append("자만 검사했습니다(전체 ").append(text.length()).append("자). ");
             text = text.substring(0, MAX_TEXT_CHARS);
+            incomplete = true;
         }
 
         List<Finding> findings = new ArrayList<>();
         for (PatternRule rule : rules) {
-            collectFindings(rule, text, findings, note);
+            incomplete |= collectFindings(rule, text, findings, note);
         }
         findings = resolveOverlaps(findings);
 
         ScanResult result = ScanResult.of(findings, ruleProvider.threshold(), NAME);
-        if (note.length() == 0) {
-            return result;
+        ScanCoverage coverage = incomplete ? ScanCoverage.PARTIAL : ScanCoverage.COMPLETE;
+        if (incomplete && result.verdict() == com.docversion.dlp.api.ScanVerdict.NOT_SENSITIVE) {
+            result = new ScanResult(com.docversion.dlp.api.ScanVerdict.UNDETERMINED,
+                    result.totalScore(), result.threshold(), result.findings(), NAME, null);
         }
-        // note가 있는 경우에도 판정 자체는 유지한다.
-        return new ScanResult(result.verdict(), result.totalScore(), result.threshold(),
-                result.findings(), NAME, note.toString().trim());
+        if (note.length() != 0) {
+            result = new ScanResult(result.verdict(), result.totalScore(), result.threshold(),
+                    result.findings(), NAME, note.toString().trim());
+        }
+        return new DetailedScan(result, coverage);
     }
 
     /** 규칙 하나를 텍스트 전체에 적용해 탐지 항목을 모은다. */
-    private void collectFindings(PatternRule rule, String text,
+    private boolean collectFindings(PatternRule rule, String text,
                                  List<Finding> out, StringBuilder note) {
         Validator validator = rule.hasValidator() ? Validators.find(rule.validatorName()) : null;
+        boolean incomplete = false;
         if (rule.hasValidator() && validator == null) {
             // 알 수 없는 검증기가 지정된 경우. 규칙을 버리지 않고 검증만 건너뛴다.
             // 기본 점수(score)가 적용되므로 탐지 자체는 유지된다.
             note.append("규칙 '").append(rule.name())
                 .append("'의 검증기 '").append(rule.validatorName())
                 .append("'를 찾을 수 없어 기본 점수를 적용했습니다. ");
+            incomplete = true;
         }
 
         Matcher m = rule.pattern().matcher(text);
@@ -185,7 +203,9 @@ public final class RuleBasedScanner implements SensitiveDataScanner {
             note.append("규칙 '").append(rule.name()).append("' 탐지가 상한(")
                 .append(MAX_FINDINGS_PER_RULE).append("건)을 넘어 ")
                 .append(skipped).append("건을 생략했습니다. ");
+            incomplete = true;
         }
+        return incomplete;
     }
 
     /**

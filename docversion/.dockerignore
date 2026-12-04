@@ -1,0 +1,12 @@
+# Images use source files, not local data or model weights.
+models/
+storage/
+dlp-eval/
+.runtime/
+**/target/
+**/__pycache__/
+**/.pytest_cache/
+**/.venv/
+**/.venv-*/
+**/*.pyc
+**/*.log

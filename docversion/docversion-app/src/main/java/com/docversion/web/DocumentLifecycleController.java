@@ -14,6 +14,7 @@ import java.util.Map;
  * (없음→404, 잘못된 상태 문자열→400, 전이 규칙 위반/열린 요청 충돌→409, 권한 없음→403)
  */
 @RestController
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="docversion.modules.versioning",havingValue="true",matchIfMissing=true)
 @RequestMapping("/api/documents")
 public class DocumentLifecycleController {
 

@@ -23,6 +23,7 @@ import java.util.UUID;
  * 발생하지 않고, 발송만 이 워커가 책임지고 재시도한다.
  */
 @Component
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="docversion.modules.versioning",havingValue="true",matchIfMissing=true)
 public class NotificationOutboxWorker {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationOutboxWorker.class);

@@ -13,6 +13,7 @@ import java.security.Principal;
  * (없음→404, 승인자 0명·잘못된 mode 등 입력 오류→400, 상태 충돌→409, 권한 없음→403)
  */
 @RestController
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="docversion.modules.versioning",havingValue="true",matchIfMissing=true)
 @RequestMapping("/api/documents")
 public class ApprovalController {
 

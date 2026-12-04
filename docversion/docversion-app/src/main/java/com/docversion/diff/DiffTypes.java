@@ -71,7 +71,8 @@ public final class DiffTypes {
     }
 
     /** 텍스트 추출 결과. "빈 문서(success=true,text=\"\")"와 "추출 실패(success=false)"를 구분. */
-    public record ExtractionResult(boolean success, String text) {
+    public record ExtractionResult(boolean success, String text, boolean complete) {
+        public ExtractionResult(boolean success,String text) { this(success,text,success); }
         public static ExtractionResult failed() {
             return new ExtractionResult(false, "");
         }

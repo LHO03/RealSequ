@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
  * 동일한 @Scheduled 메커니즘을 재사용한다.
  */
 @Component
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="docversion.modules.versioning",havingValue="true",matchIfMissing=true)
 public class RetentionCleanupWorker {
 
     private static final Logger log = LoggerFactory.getLogger(RetentionCleanupWorker.class);

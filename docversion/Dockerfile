@@ -2,10 +2,10 @@
 # 멀티스테이지 Dockerfile
 #   1단계(build): 컨테이너 안에서 Maven 빌드 → 호스트에 JDK/Maven 불필요
 #   2단계(run)  : JRE만으로 실행 → 이미지 경량화
-# 호스트 요구사항: Docker 하나뿐. `docker compose up --build`로 전부 동작.
+# 호스트 요구사항: Docker 하나뿐. 앱은 `docker compose --profile container-app up --build`로 실행.
 #
 # 08/17: 멀티모듈 전환 반영 (RD-SRS-5.x 결합 준비)
-#   부모(docversion) 아래 dlp-core / docversion-app 두 모듈 구조로 바뀌면서
+#   부모(docversion) 아래 dlp-core / ai-core / docversion-app 구조로 바뀌면서
 #   pom 복사와 산출물 경로가 달라졌다.
 # ============================================================
 
@@ -18,6 +18,7 @@ WORKDIR /build
 # 멀티모듈이므로 부모와 두 모듈의 pom을 모두 복사해야 리액터가 구성된다.
 COPY pom.xml .
 COPY dlp-core/pom.xml dlp-core/
+COPY ai-core/pom.xml ai-core/
 COPY docversion-app/pom.xml docversion-app/
 # -pl: 대상 모듈, -am: 그 모듈이 의존하는 형제 모듈(dlp-core)도 함께 처리
 RUN mvn -q -B -pl docversion-app -am dependency:go-offline
@@ -26,6 +27,7 @@ RUN mvn -q -B -pl docversion-app -am dependency:go-offline
 # 테스트는 Testcontainers(Docker 필요)라 이미지 빌드 단계에서는 건너뛴다.
 # (parity 테스트는 Docker가 있는 환경에서 `mvn test`로 별도 실행)
 COPY dlp-core/src ./dlp-core/src
+COPY ai-core/src ./ai-core/src
 COPY docversion-app/src ./docversion-app/src
 
 # 07/22: 빌드 안전장치 — 최신 수정(null 방어)이 소스에 있는지 확인하고, 없으면 빌드를 즉시 실패시킨다.

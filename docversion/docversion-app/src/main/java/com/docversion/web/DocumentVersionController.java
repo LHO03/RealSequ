@@ -2,7 +2,10 @@ package com.docversion.web;
 
 import com.docversion.domain.FileContent;
 import com.docversion.domain.VersionInfo;
+import com.docversion.mapper.FilesVersionMapper;
 import com.docversion.service.DocumentVersionService;
+import com.docversion.text.VersionTextService;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -23,13 +26,21 @@ import java.util.Map;
  * (없음→404, 열린 승인 요청으로 업로드 거부(정책 A)→409, 소유자 아님→403)
  */
 @RestController
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="docversion.modules.versioning",havingValue="true",matchIfMissing=true)
 @RequestMapping("/api/documents")
 public class DocumentVersionController {
 
+    private static final int MAX_PREVIEW_CODEPOINTS = 200_000;
     private final DocumentVersionService service;
+    private final VersionTextService versionText;
+    private final FilesVersionMapper versions;
 
-    public DocumentVersionController(DocumentVersionService service) {
+    public DocumentVersionController(DocumentVersionService service,
+                                     VersionTextService versionText,
+                                     FilesVersionMapper versions) {
         this.service = service;
+        this.versionText = versionText;
+        this.versions = versions;
     }
 
     /**
@@ -125,5 +136,43 @@ public class DocumentVersionController {
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename*=UTF-8''" + encoded)
                 .body(c.bytes());
+    }
+
+    /**
+     * 특정 버전의 추출 본문을 읽기 전용 텍스트로 제공한다. 원본 열람과 동일한
+     * 문서 권한 및 버전 소속 검사를 먼저 통과해야 한다. 응답은 브라우저 캐시에 저장하지 않는다.
+     */
+    @GetMapping("/{fileId}/versions/{versionId}/preview")
+    public ResponseEntity<PreviewResponse> getVersionPreview(@PathVariable String fileId,
+                                                              @PathVariable String versionId,
+                                                              Principal principal) {
+        DocumentVersionService.VersionContent content =
+                service.getVersionContent(principal.getName(), fileId, versionId);
+        String extracted = versionText.getOrExtract(versionId,
+                new FileContent(content.bytes(), content.mimetype()));
+        String extractionStatus = versions.selectTextStatus(versionId);
+        Boolean complete = versions.selectTextComplete(versionId);
+
+        PreviewResponse preview;
+        if (extracted == null) {
+            String status = VersionTextService.UNSUPPORTED.equals(extractionStatus)
+                    || VersionTextService.FAILED.equals(extractionStatus)
+                    ? extractionStatus : "UNAVAILABLE";
+            preview = new PreviewResponse(false, "", null, false, 0, status);
+        } else {
+            int totalCodepoints = extracted.codePointCount(0, extracted.length());
+            int visibleCodepoints = Math.min(totalCodepoints, MAX_PREVIEW_CODEPOINTS);
+            int end = extracted.offsetByCodePoints(0, visibleCodepoints);
+            String text = extracted.substring(0, end);
+            boolean available = !extracted.isBlank();
+            preview = new PreviewResponse(available, available ? text : "", complete,
+                    visibleCodepoints < totalCodepoints, totalCodepoints,
+                    available ? VersionTextService.EXTRACTED : "EMPTY");
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(preview);
+    }
+
+    public record PreviewResponse(boolean available, String text, Boolean complete,
+                                  boolean truncated, int totalCodepoints, String status) {
     }
 }

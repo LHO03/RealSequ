@@ -12,6 +12,15 @@ import java.util.List;
  */
 @Mapper
 public interface FilesVersionMapper {
+    @org.apache.ibatis.annotations.Select("SELECT text_complete FROM files_versions WHERE version_id=#{versionId}")
+    Boolean selectTextComplete(@Param("versionId")String versionId);
+    @org.apache.ibatis.annotations.Update("UPDATE files_versions SET text_complete=#{complete} WHERE version_id=#{versionId}")
+    int updateTextComplete(@Param("versionId")String versionId,@Param("complete")boolean complete);
+    @org.apache.ibatis.annotations.Update("UPDATE files_versions SET text_status='PENDING' WHERE version_id=#{versionId} AND text_status='EXTRACTED' AND text_complete IS NULL")
+    int invalidateUnknownTextCoverage(@Param("versionId")String versionId);
+    /** 명시적 DELTA 재검사에서 완전성이 미기록 또는 불완전한 캐시를 재추출한다. */
+    @org.apache.ibatis.annotations.Update("UPDATE files_versions SET text_status='PENDING' WHERE version_id=#{versionId} AND text_status='EXTRACTED' AND (text_complete IS NULL OR text_complete=0)")
+    int invalidateIncompleteTextCoverageForRescan(@Param("versionId")String versionId);
 
     /** 버전 INSERT. UNIQUE(file_id, revision_no)가 중복 revision_no 최종 방어선. */
     int insertVersion(VersionInfo version);

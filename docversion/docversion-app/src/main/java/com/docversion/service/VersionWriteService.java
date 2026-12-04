@@ -1,13 +1,16 @@
 package com.docversion.service;
 
+import com.docversion.ai.ModuleSettings;
 import com.docversion.domain.VersionInfo;
 import com.docversion.mapper.ApprovalMapper;
+import com.docversion.mapper.DlpScanMapper;
 import com.docversion.mapper.DocumentMapper;
 import com.docversion.mapper.FilesVersionMapper;
 import com.docversion.mapper.LifecycleMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Map;
 
 /**
@@ -30,19 +33,25 @@ public class VersionWriteService {
     //   (memory 규약: DocumentLifecycleService에 ApprovalService 대신 ApprovalMapper 주입과 동일 원칙).
     private final ApprovalMapper approvalMapper;
     private final LifecycleMapper lifecycleMapper;
+    private final DlpScanMapper dlpScanMapper;
+    private final ModuleSettings modules;
 
     public VersionWriteService(DocumentMapper documentMapper,
                                FilesVersionMapper filesVersionMapper,
                                AuditLogService audit,
                                NotificationService notifications,
                                ApprovalMapper approvalMapper,
-                               LifecycleMapper lifecycleMapper) {
+                               LifecycleMapper lifecycleMapper,
+                               DlpScanMapper dlpScanMapper,
+                               ModuleSettings modules) {
         this.documentMapper = documentMapper;
         this.filesVersionMapper = filesVersionMapper;
         this.audit = audit;
         this.notifications = notifications;
         this.approvalMapper = approvalMapper;
         this.lifecycleMapper = lifecycleMapper;
+        this.dlpScanMapper = dlpScanMapper;
+        this.modules = modules;
     }
 
     /**
@@ -67,6 +76,7 @@ public class VersionWriteService {
                 version.getTimestamp(), version.getTimestamp());
 
         filesVersionMapper.insertVersion(version);
+        enqueueRequiredFullScan(version);
 
         String reason = (userReason == null || userReason.isBlank())
                 ? "revision_no=1" : userReason.trim();
@@ -120,6 +130,7 @@ public class VersionWriteService {
 
         newVersion.setRevisionNo(newRevisionNo);
         filesVersionMapper.insertVersion(newVersion);
+        enqueueRequiredFullScan(newVersion);
 
         documentMapper.updateLivePointer(newVersion.getFileId(),
                 newVersion.getVersionId(), newRevisionNo, newVersion.getTimestamp());
@@ -191,6 +202,14 @@ public class VersionWriteService {
             return sb.toString();
         } catch (java.security.NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 미지원 JVM", e); // 표준 알고리즘 — 발생 불가
+        }
+    }
+
+    private void enqueueRequiredFullScan(VersionInfo version) {
+        if (modules.inspectionEnabled()) {
+            // The version and its required FULL scan job commit or roll back together.
+            dlpScanMapper.insertRequired(version.getFileId(), version.getVersionId(), "FULL",
+                    Instant.now().getEpochSecond());
         }
     }
 

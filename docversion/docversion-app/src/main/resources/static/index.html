@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>DocVersion · 문서 형상관리 콘솔</title>
+<title>DocVersion · DLP·AI·문서관리 콘솔</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+KR:wght@300;400;500;600&display=swap" rel="stylesheet">
@@ -26,6 +26,7 @@
     --radius:14px;
   }
   *{box-sizing:border-box}
+  [hidden]{display:none!important}
   html,body{margin:0;padding:0}
   body{
     background:var(--paper);
@@ -79,6 +80,33 @@
   section.card:nth-of-type(1){animation-delay:.05s}
   section.card:nth-of-type(2){animation-delay:.12s}
   .full{grid-column:1/-1}
+  .module-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  .module-tile{padding:16px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
+  .module-tile h3{font-size:14px;margin:0 0 10px;font-weight:500}
+  .module-tile p{margin:10px 0 0;font-size:12px;color:var(--ink-soft)}
+  .module-meta{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:5px 14px;
+    font-size:12px;margin:12px 0 0}
+  .module-meta dt{color:var(--ink-soft)}
+  .module-meta dd{margin:0;overflow-wrap:anywhere}
+  .scan-panel{margin-top:18px;padding:18px;border:1px solid var(--line);border-radius:10px}
+  .scan-panel h4{font-size:14px;font-weight:500;margin:0 0 10px}
+  .scan-panel.ai{border-color:#b1cbc3;background:#f6faf7}
+  .scan-chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .table-scroll{overflow-x:auto;margin-top:12px}
+  .table-scroll table{min-width:520px}
+  .evidence-table{min-width:1050px}
+  .evidence-table td{vertical-align:top;overflow-wrap:anywhere}
+  .scan-note{white-space:pre-wrap;overflow-wrap:anywhere}
+  .inspect-input{width:100%;resize:vertical;min-height:170px;padding:12px;border:1px solid var(--line);
+    border-radius:9px;background:var(--paper);color:var(--ink);font:13px/1.7 "IBM Plex Mono",monospace}
+  .inspect-input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  .chip.warn{color:#725714;background:#f4ead0;border-color:transparent}
+  @media(max-width:680px){
+    .module-grid{grid-template-columns:1fr}
+    .module-meta{grid-template-columns:1fr;gap:3px}
+    .module-meta dd{margin-bottom:7px}
+    .scan-panel{padding:14px}
+  }
   .sec-head{display:flex;align-items:baseline;gap:10px;margin:0 0 18px}
   .sec-num{
     font-family:"IBM Plex Mono",monospace;font-size:12px;color:#fff;background:var(--accent);
@@ -165,6 +193,18 @@
   .diff .ctx::before{content:"  "}
   .diff .meta{color:#a99}
 
+  /* Read-only extracted text preview */
+  .preview-content{margin:10px 0 0;padding:15px;max-height:440px;overflow:auto;
+    white-space:pre-wrap;overflow-wrap:anywhere;background:#fbfaf6;border:1px solid var(--line);
+    border-radius:10px;color:var(--ink);font:12.5px/1.7 "IBM Plex Mono",monospace}
+  .preview-download{display:inline-block;padding:9px 13px;border:1px solid var(--line);
+    border-radius:8px;color:var(--accent);text-decoration:none;font-size:13px;font-weight:500}
+  .preview-download:hover{background:var(--accent-soft)}
+  .masked-preview{margin-top:15px;padding-top:13px;border-top:1px solid var(--line)}
+  .masked-preview h5{margin:0 0 7px;font-size:13px;font-weight:600}
+  .masked-preview .preview-content{max-height:300px;margin-top:8px}
+  .masked-preview .window-title{margin:12px 0 0;color:var(--ink-soft);font-size:12px}
+
   /* Toast */
   #toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%) translateY(20px);
     background:var(--ink);color:var(--paper);padding:12px 20px;border-radius:10px;
@@ -185,9 +225,9 @@
 
   <header>
     <div class="brand">
-      <span class="eyebrow">Document Configuration Management · RD-SRS-9.x</span>
-      <h1>문서 <em>형상관리</em> 콘솔</h1>
-      <p class="sub">C++ 프로토타입을 Spring Boot · MariaDB로 전환한 버전 생명주기 모듈의 시연 콘솔입니다.</p>
+      <span class="eyebrow">DLP · AI · Document Versioning</span>
+      <h1>문서 <em>보호·관리</em> 콘솔</h1>
+      <p class="sub">규칙 기반 검사(5.x), AI 개인정보 판정(6.x), 문서 형상관리(9.x)를 함께 확인합니다.</p>
     </div>
     <div class="status"><span class="dot" id="hdot"></span><span id="hstat">연결 확인 중…</span></div>
   </header>
@@ -195,19 +235,87 @@
   <div id="authbar" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 18px;padding:12px 16px;border:1px solid var(--line);border-radius:12px;background:var(--paper)">
     <span style="font-size:12px;color:var(--gold);letter-spacing:.05em">인증 · 1단계</span>
     <span id="auth-state" style="font-size:13px;color:var(--ink-soft)">확인 중…</span>
-    <span id="auth-login" style="display:none;gap:8px;align-items:center">
-      <input type="text" id="auth-user" placeholder="아이디" style="width:120px">
-      <input type="password" id="auth-pw" placeholder="비밀번호" style="width:130px">
-      <button id="auth-btn">로그인</button>
+    <form id="auth-login" style="display:none;gap:8px;align-items:center;margin:0">
+      <input type="text" id="auth-user" name="username" placeholder="아이디" style="width:120px">
+      <input type="password" id="auth-pw" name="password" placeholder="비밀번호" style="width:130px">
+      <button id="auth-btn" type="submit">로그인</button>
       <span class="hint" style="margin:0">데모: alice/alice123 · admin/admin123</span>
-    </span>
+    </form>
     <button class="ghost" id="auth-logout" style="display:none">로그아웃</button>
   </div>
 
   <div class="grid">
 
+    <section class="card full" id="modules-card" aria-labelledby="modules-title">
+      <div class="sec-head" style="flex-wrap:wrap">
+        <h2 id="modules-title">업무 모듈 상태</h2>
+        <span class="rd">5.x · 6.x · 9.x</span>
+      </div>
+      <div class="module-grid">
+        <div class="module-tile"><h3>5.x · 규칙 기반 검사</h3><span id="module-dlp" class="chip method">확인 전</span><p>등록된 규칙으로 민감 정보 후보와 점수를 확인합니다.</p></div>
+        <div class="module-tile"><h3>6.x · AI 개인정보 판정</h3><span id="module-ai" class="chip method">확인 전</span><p id="module-ai-service">AI 서비스 연결 상태를 확인합니다.</p></div>
+        <div class="module-tile"><h3>9.x · 문서 형상관리</h3><span id="module-versioning" class="chip method">확인 전</span><p>문서 버전·비교·승인·알림을 관리합니다.</p></div>
+      </div>
+      <p id="module-mode" class="hint scan-note" aria-live="polite">서버의 판정 모드를 확인합니다.</p>
+      <div id="module-service-model"></div>
+      <div class="row" style="margin-top:14px">
+        <button class="ghost" id="module-refresh">AI·모듈 상태 새로고침</button>
+        <span class="hint" style="margin:0">모듈 사용 여부는 서버 설정으로 정해집니다.</span>
+      </div>
+    </section>
+
+    <section class="card full" id="inspect-card" aria-labelledby="inspect-title">
+      <div class="sec-head"><h2 id="inspect-title">텍스트 직접 검사</h2><span class="rd">5.x · 6.x</span></div>
+      <p class="hint" style="margin-top:0">문서를 등록하지 않고 입력한 텍스트를 검사합니다. 서버에서 사용하는 검사 모듈에 따라 규칙 판정 또는 AI 주 판정으로 처리합니다.</p>
+      <label for="inspect-text">검사할 텍스트 · 최대 50,000자</label>
+      <textarea id="inspect-text" class="inspect-input" rows="6" maxlength="100000" spellcheck="false" aria-describedby="inspect-count inspect-availability" placeholder="개인정보 탐지를 확인할 텍스트를 입력하세요."></textarea>
+      <div class="row" style="margin-top:10px">
+        <button id="inspect-run" disabled>텍스트 검사</button>
+        <button class="ghost" id="inspect-cancel" disabled>요청 취소</button>
+        <span id="inspect-count" class="hint" style="margin:0">0 / 50,000자 · 코드포인트 기준</span>
+      </div>
+      <p id="inspect-availability" class="hint" aria-live="polite">로그인과 서버의 검사 모듈 상태를 확인합니다.</p>
+      <div id="inspect-results" hidden>
+        <p id="inspect-run-id" class="hint mono scan-note"></p>
+        <div id="inspect-dlp-chips" class="scan-chips"></div>
+        <p id="inspect-dlp-note" class="hint scan-note" aria-live="polite"></p>
+        <div id="inspect-dlp-poll" class="hint" aria-live="polite"></div>
+        <div class="scan-panel">
+          <h4 id="inspect-evidence-title">5.x 정책 근거</h4>
+          <div id="inspect-evidence-chips" class="scan-chips"></div>
+          <p id="inspect-evidence-note" class="hint scan-note"></p>
+          <div class="table-scroll"><table class="evidence-table">
+            <thead><tr><th>유형</th><th>처리</th><th>마스킹된 값</th><th>형태</th><th>검증</th><th>문맥</th><th>동일 대상 키</th><th>출처</th><th>위치</th><th>판정 이유</th></tr></thead>
+            <tbody id="inspect-evidence-body"></tbody>
+          </table></div>
+        </div>
+        <div class="scan-panel ai">
+          <h4>AI 검사 결과 · 6.1</h4>
+          <div id="inspect-ai-chips" class="scan-chips"></div>
+          <div id="inspect-ai-model"></div>
+          <p id="inspect-ai-coverage" class="hint scan-note"></p>
+          <p id="inspect-ai-note" class="hint scan-note"></p>
+          <p id="inspect-ai-coordinate" class="hint"></p>
+          <div class="table-scroll"><table>
+            <thead><tr><th>개인정보 유형</th><th>AI 확신도</th><th>시작 → 끝 (끝 제외)</th><th>마스킹된 값</th></tr></thead>
+            <tbody id="inspect-ai-body"></tbody>
+          </table></div>
+        </div>
+        <div class="scan-panel">
+          <h4 id="inspect-rule-title">규칙 기반 결과 · 별도 비교</h4>
+          <div id="inspect-rule-chips" class="scan-chips"></div>
+          <p id="inspect-rule-note" class="hint scan-note"></p>
+          <p id="inspect-rule-coordinate" class="hint"></p>
+          <div class="table-scroll"><table>
+            <thead><tr><th>규칙</th><th>심각도</th><th>규칙 점수</th><th>추가 검증</th><th>시작 + 길이 (UTF-16)</th><th>마스킹된 값</th></tr></thead>
+            <tbody id="inspect-dlp-body"></tbody>
+          </table></div>
+        </div>
+      </div>
+    </section>
+
     <!-- 1. 파일 업로드 -->
-    <section class="card">
+    <section class="card" id="upload-card" hidden>
       <div class="sec-head"><span class="sec-num">1</span><h2>파일 업로드</h2><span class="rd">9.1 · 9.2</span></div>
       <div class="field">
         <label>작성자</label>
@@ -230,14 +338,14 @@
     </section>
 
     <!-- 2. 문서 목록 -->
-    <section class="card">
+    <section class="card" id="documents-card" hidden>
       <div class="sec-head"><span class="sec-num">2</span><h2>문서 목록</h2></div>
       <div class="docs" id="doclist"><p class="empty">아직 등록된 문서가 없습니다.</p></div>
-      <p class="hint">문서를 선택하면 아래에서 수정·버전 이력·비교를 진행합니다.</p>
+      <p class="hint">최근 업로드한 문서는 이 브라우저에 기억됩니다. 로그인하면 서버에서 사라진 문서는 목록에서 자동으로 제거됩니다.</p>
     </section>
 
     <!-- 3. 선택 문서 작업 -->
-    <section class="card full" id="work" style="display:none">
+    <section class="card full" id="work" style="display:none" hidden>
       <div class="sec-head"><span class="sec-num">3</span><h2 id="work-title">선택한 문서</h2><span class="rd">9.2 · 9.4 · 9.5 · 9.6</span></div>
 
       <div class="row" style="margin-bottom:20px">
@@ -262,6 +370,16 @@
         <tbody id="vbody"></tbody>
       </table>
 
+      <h3 style="font-family:Fraunces,serif;font-weight:500;font-size:15px;margin:26px 0 10px">문서 내용 <span class="rd" style="font-size:10px">9.5</span></h3>
+      <p class="hint" style="margin-top:0">선택한 버전에서 추출한 본문 텍스트를 보여줍니다. 원본 레이아웃·이미지는 원본 파일에서 확인할 수 있습니다.</p>
+      <div class="diffbar">
+        <select id="preview-version" aria-label="내용을 볼 문서 버전"></select>
+        <button class="ghost" id="preview-btn" type="button">내용 새로고침</button>
+        <a id="preview-download" class="preview-download" href="#" hidden>원본 다운로드</a>
+      </div>
+      <p id="preview-note" class="hint scan-note" aria-live="polite">문서를 선택하면 최신 버전의 내용을 불러옵니다.</p>
+      <pre id="preview-content" class="preview-content" tabindex="0">문서를 선택하세요.</pre>
+
       <h3 style="font-family:Fraunces,serif;font-weight:500;font-size:15px;margin:26px 0 10px">버전 비교 (diff) <span class="rd" style="font-size:10px">9.4</span></h3>
       <p class="hint" style="margin-top:0">텍스트 파일은 그대로, <b>PDF·Word·Excel·PowerPoint·ODF·RTF</b>는 본문을 추출해 줄 단위로 비교합니다. 그 외 형식(HWP는 지원 예정)과 스캔 이미지형 문서는 내용 지문(해시) 비교로 대신합니다.</p>
       <div class="diffbar">
@@ -273,23 +391,71 @@
       </div>
       <div class="diff" id="diffview"><div class="ln meta" style="padding:14px">버전이 2개 이상일 때 비교할 수 있습니다.</div></div>
 
-      <h3 style="font-family:Fraunces,serif;font-weight:500;font-size:15px;margin:26px 0 10px">민감 데이터 검사 <span class="rd" style="font-size:10px">5.1 · 5.2 · 5.4</span></h3>
-      <p class="hint" style="margin-top:0">버전이 저장되면 배경에서 검사합니다(주기 15초). <b>판정 불가</b>는 "민감하지 않음"이 아니라 <b>"판정하지 못함"</b>입니다 — 형식 미지원이나 추출 실패로 검사 자체가 이뤄지지 않은 상태이므로 안전하다는 뜻이 아닙니다. 탐지된 원문은 저장하지 않으며, 마스킹된 값과 위치만 남깁니다.</p>
+      <h3 style="font-family:Fraunces,serif;font-weight:500;font-size:15px;margin:26px 0 10px">민감 데이터 검사 <span class="rd" style="font-size:10px">5.1 · 5.2 · 5.4 · 6.1</span></h3>
+      <p class="hint" style="margin-top:0">버전 저장 후 배경에서 검사합니다. 화면에는 <b>최종 판정과 규칙 점수 비교 결과를 나누어</b> 표시합니다. 6유형 AI 모드에서는 확인된 카드·계좌 규칙 탐지가 최종 판정에도 반영됩니다. <b>판정 불가·검사 실패·일부만 검사됨은 안전하다는 뜻이 아닙니다.</b> 탐지값은 마스킹하여 표시합니다.</p>
       <div class="diffbar">
-        <select id="dlp-version"></select>
-        <select id="dlp-scope" style="flex:none;width:auto">
+        <select id="dlp-version" aria-label="검사할 문서 버전"></select>
+        <select id="dlp-scope" aria-label="검사 범위" style="flex:none;width:auto">
           <option value="FULL">전체 검사 · 5.1</option>
           <option value="DELTA">변경분 검사 · 5.2</option>
         </select>
         <button class="ghost" id="dlp-btn">검사 결과</button>
-        <button class="ghost" id="dlp-rescan">재검사</button>
+        <button class="ghost" id="dlp-rescan" disabled aria-describedby="dlp-rescan-hint">재검사</button>
         <span id="dlp-chips" style="display:flex;gap:6px;flex-wrap:wrap"></span>
       </div>
-      <div id="dlp-note" class="hint" style="margin:10px 0 0"></div>
-      <table style="margin-top:8px">
-        <thead><tr><th>규칙</th><th>심각도</th><th>점수</th><th>검증</th><th>위치</th><th>마스킹된 값</th></tr></thead>
-        <tbody id="dlp-body"><tr><td colspan="6" class="empty">버전을 선택하고 검사 결과를 조회하세요.</td></tr></tbody>
-      </table>
+      <p id="dlp-rescan-hint" class="hint" aria-live="polite">검사 모듈 상태를 확인합니다.</p>
+      <div id="dlp-note" class="hint scan-note" style="margin:10px 0 0" aria-live="polite"></div>
+      <div id="dlp-poll" class="hint" aria-live="polite"></div>
+
+      <div class="scan-panel">
+        <h4 id="evidence-title">5.x 정책 근거</h4>
+        <div id="evidence-chips" class="scan-chips"></div>
+        <p id="evidence-note" class="hint scan-note"></p>
+        <div class="table-scroll"><table class="evidence-table">
+          <thead><tr><th>유형</th><th>처리</th><th>마스킹된 값</th><th>형태</th><th>검증</th><th>문맥</th><th>동일 대상 키</th><th>출처</th><th>위치</th><th>판정 이유</th></tr></thead>
+          <tbody id="evidence-body"><tr><td colspan="10" class="empty">버전을 선택하고 검사 결과를 조회하세요.</td></tr></tbody>
+        </table></div>
+      </div>
+
+      <div class="scan-panel ai">
+        <h4>AI 검사 결과 · 6.1</h4>
+        <div id="ai-chips" class="scan-chips"></div>
+        <div id="ai-model"></div>
+        <p id="ai-coverage" class="hint scan-note"></p>
+        <p id="ai-note" class="hint scan-note">버전을 선택하고 검사 결과를 조회하세요.</p>
+        <p id="ai-coordinate" class="hint">AI 위치는 검사 입력 원문의 코드포인트 기준입니다. 0부터 세며 끝 위치는 포함하지 않습니다.</p>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>개인정보 유형</th><th>AI 확신도</th><th>시작 → 끝 (끝 제외)</th><th>마스킹된 값</th></tr></thead>
+            <tbody id="ai-body"><tr><td colspan="4" class="empty">아직 AI 결과가 없습니다.</td></tr></tbody>
+          </table>
+        </div>
+        <div class="masked-preview">
+          <h5>탐지 결과를 합쳐 가린 미리보기</h5>
+          <button class="ghost" id="ai-masked-btn" type="button" disabled>미리보기 열기</button>
+          <p id="ai-masked-note" class="hint scan-note"></p>
+          <div id="ai-masked-content"></div>
+        </div>
+      </div>
+
+      <div class="scan-panel">
+        <h4 id="rule-title">규칙 기반 결과 · 별도 비교</h4>
+        <div id="rule-chips" class="scan-chips"></div>
+        <p id="rule-note" class="hint scan-note">추가 검증의 체크섬 일치는 번호 확인 결과이며 문서 허용을 뜻하지 않습니다. 규칙 점수와 AI 확신도는 더하지 않습니다.</p>
+        <p id="rule-coordinate" class="hint">규칙 위치는 검사 입력 원문의 UTF-16 기준 시작 위치 + 길이입니다.</p>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>규칙</th><th>심각도</th><th>규칙 점수</th><th>추가 검증</th><th>시작 + 길이 (UTF-16)</th><th>마스킹된 값</th></tr></thead>
+            <tbody id="dlp-body"><tr><td colspan="6" class="empty">버전을 선택하고 검사 결과를 조회하세요.</td></tr></tbody>
+          </table>
+        </div>
+        <div class="masked-preview">
+          <h5>탐지 결과를 합쳐 가린 미리보기</h5>
+          <button class="ghost" id="rule-masked-btn" type="button" disabled>미리보기 열기</button>
+          <p id="rule-masked-note" class="hint scan-note"></p>
+          <div id="rule-masked-content"></div>
+        </div>
+      </div>
 
       <h3 style="font-family:Fraunces,serif;font-weight:500;font-size:15px;margin:26px 0 10px">문서 상태 <span style="font-size:11px;color:var(--gold)">9.6</span></h3>
       <div class="diffbar">
@@ -327,7 +493,7 @@
     </section>
 
     <!-- 4. 알림 -->
-    <section class="card full" id="notif-card">
+    <section class="card full" id="notif-card" hidden>
       <div class="sec-head"><span class="sec-num">4</span><h2>알림</h2><span class="rd">9.9</span></div>
       <div class="row" style="margin-bottom:14px;align-items:center">
         <span id="nf-user-state" class="hint" style="flex:1;margin:0">로그인하면 내 알림을 볼 수 있습니다.</span>
@@ -346,7 +512,7 @@
     </section>
 
     <!-- 5. 보존 정책 -->
-    <section class="card full" id="retention-card">
+    <section class="card full" id="retention-card" hidden>
       <div class="sec-head"><span class="sec-num">5</span><h2>보존 정책</h2><span class="rd">9.10</span></div>
       <p class="hint" style="margin-top:0">버전을 얼마 동안 / 몇 개까지 보관할지 정합니다. 한도를 넘은 오래된 버전은 정리되며, <b>문서의 현재 버전은 절대 삭제되지 않습니다.</b> 활성 정책은 60초마다 자동 적용됩니다.</p>
       <div class="row" style="margin:12px 0;align-items:center;flex-wrap:wrap;gap:8px">
@@ -389,6 +555,17 @@ const reqLabel = (s) => REQ_LABELS[s] || s || "—";
 const stLabel = (s) => STATUS_LABELS[s] || s || "—";
 let docs = load();          // [{fileId, path, user, rev}]
 let active = null;
+let modulesRequest = 0;
+let moduleFlags = null;
+let dlpRescanBusy = false;
+let inspectGeneration = 0, inspectController = null, inspectBusy = false;
+const INSPECT_MAX_CHARACTERS = 50000;
+let dlpGeneration = 0, dlpRequest = 0, dlpPollCount = 0;
+let dlpPollTimer = null, dlpController = null;
+const DLP_POLL_INTERVAL = 2000, DLP_POLL_LIMIT = 60;
+let previewGeneration = 0, previewController = null;
+let maskedPreviewGeneration = 0;
+let maskedPreviewControllers = [];
 
 /* ---------- 유틸 ---------- */
 /* 07/19 - P1-④(XSS): 사용자·서버 문자열을 innerHTML에 넣기 전 반드시 통과시킨다.
@@ -424,11 +601,223 @@ function short(id){ return id ? id.slice(0,8)+"…"+id.slice(-4) : ""; }
 function fmtTime(s){ const d=new Date(s*1000); return d.toLocaleString("ko-KR",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit"}); }
 function fmtSize(b){ return b<1024 ? b+" B" : (b/1024).toFixed(1)+" KB"; }
 
+/* ---------- 선택 문서의 읽기 전용 본문 미리보기 ---------- */
+function clearPreview(message){
+  previewGeneration++;
+  if(previewController) previewController.abort();
+  previewController=null;
+  document.getElementById("preview-btn").disabled=false;
+  document.getElementById("preview-download").hidden=true;
+  document.getElementById("preview-note").textContent=message||"문서를 선택하세요.";
+  document.getElementById("preview-content").textContent="";
+}
+async function loadPreview(){
+  const fileId=active, versionId=document.getElementById("preview-version").value;
+  clearPreview("문서 내용을 불러오는 중입니다…");
+  if(!fileId||!versionId){ clearPreview("볼 수 있는 버전이 없습니다."); return; }
+  const request=previewGeneration;
+  const controller=new AbortController();
+  previewController=controller;
+  const button=document.getElementById("preview-btn");
+  const download=document.getElementById("preview-download");
+  button.disabled=true;
+  download.href=`${API}/${encodeURIComponent(fileId)}/versions/${encodeURIComponent(versionId)}/content`;
+  download.hidden=false;
+  try{
+    const r=await api(`${API}/${encodeURIComponent(fileId)}/versions/${encodeURIComponent(versionId)}/preview`,{signal:controller.signal});
+    if(request!==previewGeneration||active!==fileId||document.getElementById("preview-version").value!==versionId) return;
+    if(!r.ok){
+      if(r.status===401||r.status===403) download.hidden=true;
+      throw new Error(r.status===401?"로그인이 필요합니다.":
+        (r.status===403?"이 문서를 볼 권한이 없습니다.":"HTTP "+r.status));
+    }
+    const result=await r.json();
+    if(request!==previewGeneration||active!==fileId||document.getElementById("preview-version").value!==versionId) return;
+    const note=document.getElementById("preview-note");
+    const content=document.getElementById("preview-content");
+    if(result.available!==true){
+      const message=result.status==="UNSUPPORTED"?"이 형식은 본문 텍스트 추출을 지원하지 않습니다.":
+        (result.status==="FAILED"?"본문 텍스트 추출에 실패했습니다.":"표시할 본문 텍스트가 없습니다.");
+      note.textContent=message+" 원본 파일은 다운로드해 확인할 수 있습니다.";
+      content.textContent="본문 미리보기를 사용할 수 없습니다.";
+      return;
+    }
+    content.textContent=result.text||"추출된 본문 텍스트가 비어 있습니다.";
+    const messages=[];
+    if(result.complete===false) messages.push("원본에서 일부 텍스트만 추출됐습니다.");
+    else if(result.complete!==true) messages.push("본문 추출의 완전성을 확인할 수 없습니다.");
+    if(result.truncated===true) messages.push("미리보기는 앞부분만 표시합니다. 전체 내용은 원본을 다운로드해 확인하세요.");
+    if(!messages.length) messages.push("추출한 본문 텍스트입니다.");
+    note.textContent=messages.join(" ");
+  }catch(err){
+    if(err.name==="AbortError"||request!==previewGeneration||active!==fileId) return;
+    document.getElementById("preview-note").textContent="문서 내용을 불러오지 못했습니다: "+err.message;
+    document.getElementById("preview-content").textContent="미리보기를 사용할 수 없습니다.";
+  }finally{
+    if(request===previewGeneration){ previewController=null; button.disabled=false; }
+  }
+}
+document.getElementById("preview-version").onchange=loadPreview;
+document.getElementById("preview-btn").onclick=loadPreview;
+
+/* ---------- 업무 모듈과 현재 AI 서비스 ---------- */
+function confidenceText(value){
+  if(value===null||value===undefined||value==="") return "—";
+  const n=Number(value);
+  return Number.isFinite(n)&&n>=0&&n<=1 ? (n*100).toFixed(1)+"%" : "값 확인 필요";
+}
+function modelDetails(model){
+  if(!model || typeof model!=="object") return '<p class="hint">모델 정보가 없습니다.</p>';
+  const fields=[
+    ["모델",model.modelId], ["모델 revision",model.revision],
+    ["체크포인트 SHA-256",model.checkpointSha256],
+    ["AI 탐지 임계값",model.threshold==null?null:confidenceText(model.threshold)],
+    ["토크나이저 버전",model.tokenizerVersion]
+  ].filter(([,value])=>value!==null&&value!==undefined&&value!=="");
+  return fields.length ? '<dl class="module-meta">'+fields.map(([label,value])=>
+    `<dt>${esc(label)}</dt><dd class="mono">${esc(value)}</dd>`).join("")+"</dl>"
+    : '<p class="hint">모델 정보가 없습니다.</p>';
+}
+function setModuleState(id, enabled){
+  const el=document.getElementById(id);
+  el.className="chip "+(enabled===true?"add":"method");
+  el.textContent=enabled===true?"사용 설정됨":(enabled===false?"사용 안 함":"확인 안 됨");
+}
+function applyModuleVisibility(){
+  const versioning=moduleFlags&&moduleFlags.versioning===true;
+  ["upload-card","documents-card","work","notif-card","retention-card"].forEach(id=>{
+    document.getElementById(id).hidden=!versioning;
+  });
+  if(!versioning){ versionsRequest++; cancelDlpWork(); clearPreview("문서관리 모듈을 사용할 수 없습니다."); }
+  if(!moduleFlags||(!moduleFlags.dlp&&!moduleFlags.ai)) cancelInspection("검사 모듈을 사용할 수 없어 요청을 중단했습니다.");
+  syncRescanControls();
+  syncInspectControls();
+}
+function syncRescanControls(){
+  const enabled=moduleFlags&&(moduleFlags.dlp||moduleFlags.ai);
+  document.getElementById("dlp-rescan").disabled=!enabled||dlpRescanBusy;
+  document.getElementById("dlp-rescan-hint").textContent=!moduleFlags?"검사 모듈 상태를 확인합니다.":
+    (!enabled?"검사 모듈 미사용 · 과거 검사 결과는 조회할 수 있습니다.":(dlpRescanBusy?"재검사를 요청하는 중입니다.":""));
+}
+async function refreshVersioningContext(){
+  if(!currentUser||!moduleFlags||!moduleFlags.versioning) return;
+  loadPolicies();
+  loadDelegation();
+  await reconcileDocs();
+  if(active) selectDoc(active);
+  else if(docs.length) selectDoc(docs[0].fileId);
+}
+async function loadModules(){
+  const request=++modulesRequest;
+  const button=document.getElementById("module-refresh");
+  button.disabled=true;
+  try{
+    const r=await api("/api/modules");
+    if(r.status===401) throw new Error("로그인한 뒤 모듈 상태를 확인하세요.");
+    if(r.status===403) throw new Error("모듈 상태를 조회할 권한이 없습니다.");
+    if(!r.ok) throw new Error("모듈 상태 조회 실패 · HTTP "+r.status);
+    const data=await r.json();
+    if(request!==modulesRequest) return;
+    if(!data.modules || typeof data.modules!=="object") throw new Error("모듈 상태 응답을 확인하지 못했습니다.");
+    moduleFlags={dlp:data.modules.dlp===true,ai:data.modules.ai===true,versioning:data.modules.versioning===true};
+    setModuleState("module-dlp",data.modules.dlp);
+    setModuleState("module-ai",data.modules.ai);
+    setModuleState("module-versioning",data.modules.versioning);
+    const service=data.aiService||{};
+    const state=service.status||"UNKNOWN";
+    const serviceLabels={UP:"연결됨",DOWN:"연결 안 됨",DISABLED:"사용 안 함",NOT_USED:"사용 안 함",STARTING:"준비 중",UNKNOWN:"확인 안 됨"};
+    const serviceClass=state==="UP"?"add":(state==="DOWN"?"del":"method");
+    document.getElementById("module-ai-service").innerHTML=data.modules.ai===false
+      ? "서버 설정에서 AI 모듈을 사용하지 않습니다."
+      : `<span class="chip ${serviceClass}">AI 서비스 · ${esc(serviceLabels[state]||state)}</span>`;
+    const modes={AI_PRIMARY:"AI 주 판정 · 규칙 결과는 별도로 비교합니다.",AI_AND_RULE:"6유형 AI와 확인된 카드·계좌 규칙을 함께 판정합니다.",AI_CONTEXT_ONLY:"6유형 AI 판정 · 카드·계좌 규칙 검사는 꺼져 있습니다.",AI_UNAVAILABLE:"AI 모델 상태를 확인할 수 없어 판정을 보류합니다.",RULE_ONLY:"규칙 주 판정 · AI는 판정에 사용하지 않습니다.",RULE:"규칙 주 판정 · AI는 판정에 사용하지 않습니다."};
+    document.getElementById("module-mode").textContent=modes[data.decisionMode]||("서버 판정 모드: "+(data.decisionMode||"확인 안 됨"));
+    document.getElementById("module-service-model").innerHTML=service.model
+      ? '<p class="hint" style="margin-bottom:0">현재 AI 서비스 모델 · 아래의 저장된 버전별 검사 모델과 다를 수 있습니다.</p>'+modelDetails(service.model) : "";
+    applyModuleVisibility();
+  }catch(err){
+    if(request!==modulesRequest) return;
+    moduleFlags=null;
+    ["module-dlp","module-ai","module-versioning"].forEach(id=>setModuleState(id,undefined));
+    document.getElementById("module-ai-service").textContent="AI 서비스 상태를 확인하지 못했습니다.";
+    document.getElementById("module-mode").textContent=err.message;
+    document.getElementById("module-service-model").innerHTML="";
+    applyModuleVisibility();
+  }finally{
+    if(request===modulesRequest) button.disabled=false;
+  }
+}
+document.getElementById("module-refresh").onclick=async()=>{ await loadModules(); await refreshVersioningContext(); };
+
+/* ---------- 9.x 없이도 사용하는 독립 텍스트 검사 ---------- */
+function syncInspectControls(){
+  const count=Array.from(document.getElementById("inspect-text").value).length;
+  const available=moduleFlags&&(moduleFlags.dlp||moduleFlags.ai);
+  document.getElementById("inspect-count").textContent=count.toLocaleString("ko-KR")+" / 50,000자 · 코드포인트 기준";
+  document.getElementById("inspect-run").disabled=inspectBusy||!available||!currentUser||count===0||count>INSPECT_MAX_CHARACTERS;
+  document.getElementById("inspect-cancel").disabled=!inspectBusy;
+  document.getElementById("inspect-availability").textContent=inspectBusy
+    ? "검사 중입니다. 요청을 취소하거나 입력을 바꾸면 이 요청의 결과를 표시하지 않습니다."
+    : (!currentUser?"로그인한 뒤 텍스트를 검사할 수 있습니다.":(!moduleFlags?"모듈 상태를 확인하지 못했습니다. AI·모듈 상태를 새로고침하세요.":
+      (!available?"서버에서 5.x와 6.x 검사 모듈을 모두 사용하지 않아 검사할 수 없습니다.":
+        (count>INSPECT_MAX_CHARACTERS?"입력이 50,000자를 넘었습니다. 텍스트를 줄여 주세요.":"입력한 원문 그대로 검사하며 버전별 검사 결과와 별도로 표시합니다."))));
+}
+function cancelInspection(message){
+  const wasBusy=inspectBusy;
+  inspectGeneration++;
+  if(inspectController) inspectController.abort();
+  inspectController=null;
+  inspectBusy=false;
+  if(message&&wasBusy) resetDlp(message,"inspect-");
+  syncInspectControls();
+}
+document.getElementById("inspect-text").oninput=()=>{
+  cancelInspection();
+  document.getElementById("inspect-results").hidden=true;
+  document.getElementById("inspect-run-id").textContent="";
+};
+document.getElementById("inspect-cancel").onclick=()=>cancelInspection("검사 요청을 취소했습니다.");
+document.getElementById("inspect-run").onclick=async()=>{
+  if(inspectBusy) return;
+  const text=document.getElementById("inspect-text").value;
+  const count=Array.from(text).length;
+  if(!currentUser){ toast("로그인이 필요합니다.",true); return; }
+  if(!moduleFlags||(!moduleFlags.dlp&&!moduleFlags.ai)){ syncInspectControls(); return; }
+  if(!text.trim()){ toast("검사할 텍스트를 입력하세요.",true); return; }
+  if(count>INSPECT_MAX_CHARACTERS){ syncInspectControls(); return; }
+  cancelInspection();
+  const generation=inspectGeneration, controller=new AbortController();
+  inspectController=controller;
+  inspectBusy=true;
+  syncInspectControls();
+  document.getElementById("inspect-results").hidden=false;
+  document.getElementById("inspect-run-id").textContent="";
+  resetDlp("입력한 텍스트를 검사하는 중입니다.","inspect-");
+  try{
+    const r=await api("/api/inspect",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text}),signal:controller.signal});
+    if(generation!==inspectGeneration) return;
+    if(!r.ok){
+      let message=r.status===401?"로그인이 필요합니다.":(r.status===403?"텍스트 검사를 요청할 권한이 없습니다.":("텍스트 검사 요청 실패 · HTTP "+r.status));
+      try{ const error=await r.json(); if(error.message) message=error.message; }catch(_){}
+      throw new Error(message);
+    }
+    const scan=await r.json();
+    if(generation!==inspectGeneration) return;
+    renderDlp(scan,"TEXT","inspect-");
+    document.getElementById("inspect-run-id").textContent=scan.runId?"검사 요청 ID · "+scan.runId:"";
+  }catch(err){
+    if(generation===inspectGeneration&&err.name!=="AbortError") resetDlp("텍스트 검사 실패: "+err.message,"inspect-");
+  }finally{
+    if(generation===inspectGeneration){ inspectController=null; inspectBusy=false; syncInspectControls(); }
+  }
+};
+window.addEventListener("pagehide",()=>cancelInspection());
+
 /* ---------- 헬스 체크 ---------- */
 async function health(){
   const dot=document.getElementById("hdot"), st=document.getElementById("hstat");
   try{ const r=await api("/actuator/health"); const j=await r.json();
-    if(j.status==="UP"){ dot.className="dot up"; st.textContent="API 연결됨 · localhost:8080"; }
+    if(j.status==="UP"){ dot.className="dot up"; st.textContent="API 연결됨 · "+location.host; }
     else throw 0;
   }catch{ dot.className="dot down"; st.textContent="API 응답 없음"; }
 }
@@ -445,6 +834,36 @@ function renderDocs(){
     div.onclick=()=>selectDoc(d.fileId);
     el.appendChild(div);
   });
+}
+
+function removeMissingDocs(fileIds){
+  const missing=new Set(fileIds);
+  if(!missing.size) return;
+  const previousCount=docs.length;
+  docs=docs.filter(d=>!missing.has(d.fileId));
+  if(docs.length===previousCount) return;
+  if(active&&missing.has(active)){
+    active=null;
+    versionsRequest++;
+    cancelDlpWork();
+    clearPreview("서버에서 문서를 찾을 수 없습니다.");
+    document.getElementById("work").style.display="none";
+  }
+  save(); renderDocs();
+  toast("서버에서 찾을 수 없는 문서 "+(previousCount-docs.length)+"건을 브라우저 목록에서 제거했습니다.");
+}
+
+async function reconcileDocs(){
+  if(!currentUser||!docs.length) return;
+  const user=currentUser;
+  const ids=[...new Set(docs.map(d=>d.fileId))];
+  const checks=await Promise.all(ids.map(async fileId=>{
+    try{
+      const r=await api(`${API}/${encodeURIComponent(fileId)}/versions`);
+      return r.status===404 ? fileId : null;
+    }catch(_){ return null; }
+  }));
+  if(currentUser===user) removeMissingDocs(checks.filter(Boolean));
 }
 
 /* ---------- 문서 생성 ---------- */
@@ -473,11 +892,19 @@ document.getElementById("c-btn").onclick=async()=>{
 
 /* ---------- 문서 선택 ---------- */
 async function selectDoc(fileId){
-  active=fileId; renderDocs();
+  if(moduleFlags&&moduleFlags.versioning!==true) return;
   const d=docs.find(x=>x.fileId===fileId);
+  if(!d) return;
+  cancelDlpWork();
+  resetDlp("선택한 문서의 버전을 불러오는 중입니다.");
+  clearPreview("선택한 문서의 버전을 불러오는 중입니다.");
+  document.getElementById("dlp-version").innerHTML="";
+  document.getElementById("preview-version").innerHTML="";
+  active=fileId; renderDocs();
   document.getElementById("work").style.display="block";
   document.getElementById("work-title").innerHTML=`선택한 문서 · <span class="mono" style="font-size:13px;color:var(--accent)">${esc(d.path)}</span>`;
   await loadVersions();
+  if(active!==fileId) return;
   await loadStatus();
   await loadApproval();
   await loadSubscribers();
@@ -511,7 +938,7 @@ document.getElementById("m-btn").onclick=async()=>{
 document.getElementById("r-btn").onclick=loadVersions;
 
 /* ---------- 버전 목록 ---------- */
-let versions=[];
+let versions=[], versionsRequest=0;
 function renderVersions(list){
   const tb=document.getElementById("vbody"); tb.innerHTML="";
   if(!list.length){ tb.innerHTML='<tr><td colspan="6" class="empty">해당 시점 이전의 버전이 없습니다.</td></tr>'; return; }
@@ -528,18 +955,40 @@ function renderVersions(list){
   });
 }
 async function loadVersions(){
-  const d=docs.find(x=>x.fileId===active);
-  const r=await api(`${API}/${active}/versions`);
-  versions=await r.json();
+  if(!active||(moduleFlags&&moduleFlags.versioning!==true)) return;
+  const fileId=active, request=++versionsRequest;
+  cancelDlpWork();
+  resetDlp("문서 버전을 불러오는 중입니다.");
+  clearPreview("문서 버전을 불러오는 중입니다.");
+  let list;
+  try{
+    const r=await api(`${API}/${encodeURIComponent(fileId)}/versions`);
+    if(r.status===404){
+      if(active===fileId&&request===versionsRequest) removeMissingDocs([fileId]);
+      return;
+    }
+    if(!r.ok) throw new Error(r.status===401?"로그인이 필요합니다.":("HTTP "+r.status));
+    list=await r.json();
+    if(!Array.isArray(list)) throw new Error("버전 목록 응답을 확인하지 못했습니다.");
+  }catch(err){
+    if(active===fileId&&request===versionsRequest) resetDlp("버전 조회 실패: "+err.message);
+    return;
+  }
+  if(active!==fileId||request!==versionsRequest) return;
+  versions=list;
   document.getElementById("at-note").textContent="";
   renderVersions(versions);
   // diff 선택지 채우기 (최신순 → 옵션)
   const fromSel=document.getElementById("d-from"), toSel=document.getElementById("d-to");
-  const opts=versions.map(v=>`<option value="${v.versionId}">v${v.revisionNo} · ${short(v.versionId)}</option>`).join("");
+  const opts=versions.map(v=>`<option value="${esc(v.versionId)}">v${esc(v.revisionNo)} · ${esc(short(v.versionId))}</option>`).join("");
   fromSel.innerHTML=opts; toSel.innerHTML=opts;
   // 민감 데이터 검사 대상 선택지도 같은 목록을 쓴다. 최신 버전을 기본으로 둔다.
   const dlpSel=document.getElementById("dlp-version");
   dlpSel.innerHTML=opts;
+  const previewSel=document.getElementById("preview-version");
+  previewSel.innerHTML=opts;
+  if(versions.length){ previewSel.value=versions[0].versionId; loadPreview(); }
+  else{ clearPreview("볼 수 있는 버전이 없습니다."); }
   if(versions.length){ dlpSel.value=versions[0].versionId; loadDlp(); }
   else{ resetDlp("버전이 없습니다."); }
   if(versions.length>=2){ fromSel.value=versions[1].versionId; toSel.value=versions[0].versionId; loadDiff(); }
@@ -577,110 +1026,592 @@ document.getElementById("at-reset").onclick=()=>{ document.getElementById("at-ti
 
 const DLP_VERDICT={
   SENSITIVE:     {label:"민감",      cls:"del"},
+  REVIEW_REQUIRED: {label:"검토 필요", cls:"warn"},
   NOT_SENSITIVE: {label:"민감하지 않음", cls:"add"},
   UNDETERMINED:  {label:"판정 불가",  cls:"method"}
 };
 const DLP_SEVERITY={HIGH:"높음", MEDIUM:"보통", LOW:"낮음"};
+const DLP_COVERAGE={COMPLETE:"전체 검사 완료",PARTIAL:"일부만 검사됨",UNAVAILABLE:"검사 범위 확인 불가"};
+const DLP_FORM={FULL:"완전한 값",MASKED:"마스킹된 값",INVALID_CANDIDATE:"유효하지 않은 후보",CONTEXT:"문맥 후보"};
+const DLP_DISPOSITION={CONFIRM:{label:"근거 채택",cls:"del"},REVIEW:{label:"검토 후보",cls:"warn"},IGNORE:{label:"제외",cls:"method"}};
+const DLP_VALIDATION={VALID:"검증 통과",INVALID:"검증 실패",UNKNOWN:"검증 미확인",NOT_APPLICABLE:"해당 없음"};
+const DLP_CONTEXT={PRIVATE:"사적",EMERGENCY:"긴급",PUBLIC:"공개",BUSINESS:"업무",PUBLIC_BUSINESS:"공개·업무",UNKNOWN:"문맥 미확인"};
 
-function resetDlp(msg){
-  document.getElementById("dlp-chips").innerHTML="";
-  document.getElementById("dlp-note").textContent=msg||"";
-  document.getElementById("dlp-body").innerHTML=
+function scanNode(id,prefix=""){ return document.getElementById(prefix+id); }
+function cancelMaskedPreviews(){
+  maskedPreviewGeneration++;
+  for(const controller of maskedPreviewControllers) controller.abort();
+  maskedPreviewControllers=[];
+}
+function resetDlp(msg,prefix=""){
+  if(!prefix) cancelMaskedPreviews();
+  const node=id=>scanNode(id,prefix);
+  node("dlp-chips").innerHTML="";
+  node("dlp-note").textContent=msg||"";
+  node("dlp-poll").textContent="";
+  node("evidence-title").textContent="5.x 정책 근거";
+  node("evidence-chips").innerHTML="";
+  node("evidence-note").textContent="";
+  node("evidence-body").innerHTML=`<tr><td colspan="10" class="empty">${esc(msg||"최종 판정 근거가 없습니다.")}</td></tr>`;
+  node("ai-chips").innerHTML="";
+  node("ai-model").innerHTML="";
+  node("ai-coverage").textContent="";
+  node("ai-note").textContent=msg||"";
+  node("ai-body").innerHTML=`<tr><td colspan="4" class="empty">${esc(msg||"아직 AI 결과가 없습니다.")}</td></tr>`;
+  node("rule-chips").innerHTML="";
+  node("rule-note").textContent="추가 검증의 체크섬 일치는 번호 확인 결과이며 문서 허용을 뜻하지 않습니다. 규칙 점수와 AI 확신도는 더하지 않습니다.";
+  node("dlp-body").innerHTML=
     `<tr><td colspan="6" class="empty">${esc(msg||"버전을 선택하고 검사 결과를 조회하세요.")}</td></tr>`;
+  if(!prefix) for(const engine of ["ai","rule"]){
+    node(engine+"-masked-btn").disabled=true;
+    node(engine+"-masked-btn").onclick=null;
+    node(engine+"-masked-note").textContent="";
+    node(engine+"-masked-content").replaceChildren();
+  }
 }
 
-function renderDlp(scan){
-  const chips=document.getElementById("dlp-chips");
-  const note=document.getElementById("dlp-note");
-  const tb=document.getElementById("dlp-body");
-
-  const status=scan.status||"";
-  if(status==="PENDING"||status==="PROCESSING"){
-    chips.innerHTML=`<span class="chip method">${status==="PENDING"?"검사 대기 중":"검사 중"}</span>`;
-    note.textContent="배경 작업자가 처리합니다(주기 15초). 잠시 뒤 다시 조회하세요.";
-    tb.innerHTML='<tr><td colspan="6" class="empty">아직 결과가 없습니다.</td></tr>';
-    return;
+const SCAN_STATUS={NOT_USED:"사용 안 함",PENDING:"검사 대기 중",PROCESSING:"검사 중",COMPLETED:"검사 완료",FAILED:"검사 실패",UNKNOWN:"상태 확인 안 됨"};
+const PII_LABELS={SSN:"주민등록번호",RRN:"주민등록번호",CREDIT_CARD:"신용카드번호",BANK_ACCOUNT:"은행 계좌번호",NAME:"성명",PHONE:"휴대전화번호",EMAIL:"이메일",URL:"웹 주소",FOREIGN_REGISTRATION_NUMBER:"외국인등록번호",PERSON_NAME:"성명",ADDRESS:"주소"};
+function statusChip(status){
+  const cls=status==="FAILED"?"del":(status==="COMPLETED"?"add":"method");
+  return `<span class="chip ${cls}">${esc(SCAN_STATUS[status]||status||SCAN_STATUS.UNKNOWN)}</span>`;
+}
+function verdictChip(verdict){
+  const v=DLP_VERDICT[verdict]||{label:"판정 확인 안 됨",cls:"method"};
+  return `<span class="chip ${v.cls}">${esc(v.label)}</span>`;
+}
+function countText(value){
+  if(value===null||value===undefined||value==="") return "—";
+  const n=Number(value);
+  return Number.isFinite(n)&&n>=0 ? n.toLocaleString("ko-KR") : "—";
+}
+function evidenceCell(value){ return value===null||value===undefined||value===""?DASH:esc(value); }
+function evidenceDisposition(value){
+  if(value===null||value===undefined||value==="") return "처리 정보 없음";
+  const display=Object.prototype.hasOwnProperty.call(DLP_DISPOSITION,value)
+    ? DLP_DISPOSITION[value]:{label:value,cls:"method"};
+  return `<span class="chip ${display.cls}">${esc(display.label)}</span>`;
+}
+function hasDeltaOverlap(scan){ return scan&&scan.deltaInputPolicy==="OVERLAP_V1"; }
+function deltaOriginChip(scan,scope,start,end,coordinate){
+  if(scope!=="DELTA") return "";
+  const changed=scan&&scan.deltaChangedRanges;
+  if(!hasDeltaOverlap(scan)||!Array.isArray(changed)||changed.length===0||!Number.isInteger(start)
+      ||!Number.isInteger(end)||end<=start){
+    return '<span class="chip method">변경 여부 미기록</span>';
   }
-  if(status==="FAILED"){
-    chips.innerHTML='<span class="chip del">검사 실패</span>';
-    note.textContent=scan.lastError ? ("사유: "+scan.lastError) : "사유가 기록되지 않았습니다.";
-    tb.innerHTML='<tr><td colspan="6" class="empty">검사가 완료되지 않아 결과가 없습니다.</td></tr>';
-    return;
+  const from=coordinate==="UTF16"?"startUtf16":"startCodePoint";
+  const to=coordinate==="UTF16"?"endUtf16":"endCodePoint";
+  if(!changed.every(range=>range&&Number.isInteger(range[from])
+      &&Number.isInteger(range[to])&&range[from]>=0&&range[to]>range[from])){
+    return '<span class="chip method">변경 여부 미기록</span>';
   }
-
-  const v=DLP_VERDICT[scan.verdict]||{label:scan.verdict||"—", cls:"method"};
-  const parts=[`<span class="chip ${v.cls}" style="font-size:13px">${esc(v.label)}</span>`];
-  if(scan.verdict!=="UNDETERMINED"){
-    parts.push(`<span class="chip method">${esc(scan.totalScore)} / 임계값 ${esc(scan.threshold)}</span>`);
-  }
-  if(scan.maxSeverity){
-    parts.push(`<span class="chip">최고 심각도 ${esc(DLP_SEVERITY[scan.maxSeverity]||scan.maxSeverity)}</span>`);
-  }
-  parts.push(`<span class="chip">탐지 ${esc(scan.findingCount||0)}건</span>`);
-  chips.innerHTML=parts.join("");
-
+  const atChange=changed.some(range=>start<range[to]&&end>range[from]);
+  return atChange?'<span class="chip warn">변경 지점</span>':
+    '<span class="chip method">주변 기존 내용</span>';
+}
+function deltaOverlapNote(scan){
+  const lines=scan.deltaContextLines==null?NaN:Number(scan.deltaContextLines);
+  const range=Number.isInteger(lines)&&lines>=0?`앞뒤 ${lines}줄`:"주변 문맥";
+  const windows=Array.isArray(scan.deltaWindows)?scan.deltaWindows.length:
+    (Number.isInteger(scan.deltaWindows)?scan.deltaWindows:null);
+  return `변경 지점 ${range}을 검사 대상으로 잡습니다. 겹치는 범위는 합치고 떨어진 구간은 각각 독립 검사합니다.`+
+    (windows===null?"":` 검사 구간 ${windows}개.`)+
+    (scan.deltaComplete===false||scan.deltaInputComplete===false?" 일부 또는 전체 구간의 검사를 완료하지 못했습니다.":"")+
+    " '변경 지점'은 수정한 줄 또는 삭제 지점의 인접 줄이며 새로 유입된 정보라는 뜻은 아닙니다. '주변 기존 내용'은 검사 구간의 수정되지 않은 줄입니다. DELTA는 보조 검사입니다. 문서 전체의 주 판정은 FULL 결과를 확인하세요.";
+}
+function renderEvidence(scan,scope,prefix=""){
+  const node=id=>scanNode(id,prefix);
+  const shadow=scan.shadowPolicy&&typeof scan.shadowPolicy==="object"?scan.shadowPolicy:null;
+  const result=shadow||scan;
+  const hasVersion=typeof result.policyVersion==="string"&&result.policyVersion.trim()!=="";
+  const hasCoverage=typeof result.coverage==="string"&&result.coverage.trim()!=="";
+  const policy=hasVersion?result.policyVersion:(shadow?null:(scan.decisionPolicy||null));
+  const policyLabel=hasVersion?"정책 버전 ":(policy?"이전 판정 정책 ":"정책 버전 기록 없음");
+  const rangeLabel=hasCoverage?(DLP_COVERAGE[result.coverage]||result.coverage):"검사 범위 기록 없음";
+  const rangeClass=result.coverage==="COMPLETE"?"add":(result.coverage==="PARTIAL"||result.coverage==="UNAVAILABLE"?"warn":"method");
+  node("evidence-title").textContent=shadow?"정책 비교 결과 · 실제 판정 미적용":
+    (hasVersion?(scope==="DELTA"?"변경 주변 판정 근거 · 5.x":"최종 판정 근거 · 5.x")
+      :"정책 근거 · 이전 실행");
+  node("evidence-chips").innerHTML=
+    (shadow?'<span class="chip warn">그림자 평가 · 실제 판정 미적용</span>'+verdictChip(shadow.verdict):"")+
+    `<span class="chip method">${esc(policyLabel)}${policy?esc(policy):""}</span>`+
+    `<span class="chip ${rangeClass}">${esc(rangeLabel)}</span>`;
+  const hasEvidence=Array.isArray(result.evidence);
+  const findings=hasEvidence?result.evidence.filter(f=>f&&typeof f==="object"):[];
+  const coordinateKnown=result.evidenceCoordinateSystem==="UNICODE_CODE_POINT";
   const notes=[];
-  if(scan.verdict==="UNDETERMINED"){
-    notes.push("판정하지 못했습니다. 안전하다는 뜻이 아니라 검사 자체가 이뤄지지 않았다는 뜻입니다.");
+  if(shadow) notes.push("위의 주 판정에는 이 정책 비교 결과가 적용되지 않았습니다. 이 비교 결과는 문서 상태나 다운로드 판단에도 적용되지 않았습니다.");
+  if(!hasVersion||!hasCoverage||!hasEvidence) notes.push(shadow
+    ? "새 정책 비교 결과의 일부 정보가 기록되지 않았습니다."
+    : "이전 실행 결과에는 새 정책의 일부 정보가 기록되지 않았을 수 있습니다.");
+  if(result.coverage==="PARTIAL"||result.coverage==="UNAVAILABLE") notes.push("검사 범위가 완전하지 않습니다. 이 결과로 문서 전체가 안전하다고 판단하지 마세요.");
+  if(result.reason) notes.push("정책 판정 이유: "+result.reason);
+  notes.push(coordinateKnown
+    ? (scope==="DELTA"
+      ? (hasDeltaOverlap(scan)
+        ? "위치는 수정 버전에서 추출한 전체 본문의 코드포인트 기준 시작 → 끝입니다. 끝은 포함하지 않습니다."
+        : "위치는 추가된 줄을 모은 변경분 검사 입력의 코드포인트 기준 시작 → 끝입니다. 전체 문서의 위치가 아닙니다. 끝은 포함하지 않습니다.")
+      : "위치는 검사 입력 원문의 코드포인트 기준 시작 → 끝이며 끝은 포함하지 않습니다.")
+    : "근거 위치 기준이 기록되지 않았습니다.");
+  notes.push("'제외' 후보는 민감 판정 근거로 채택되지 않았습니다. 탐지값은 마스킹된 표시값만 보여 줍니다. 동일 대상 키가 같으면 같은 사람 또는 기록으로 연결된 근거입니다.");
+  node("evidence-note").textContent=notes.join(" ");
+  node("evidence-body").innerHTML=findings.length?findings.map(f=>{
+    const position=coordinateKnown&&Number.isInteger(f.start)&&Number.isInteger(f.end)
+      ? `${esc(f.start)} → ${esc(f.end)}`:DASH;
+    return `<tr>
+      <td>${evidenceCell(PII_LABELS[f.type]||f.type)} ${deltaOriginChip(scan,scope,f.start,f.end,"CODE_POINT")}</td>
+      <td>${evidenceDisposition(f.disposition)}</td>
+      <td class="mono">${evidenceCell(f.maskedValue)}</td>
+      <td>${evidenceCell(DLP_FORM[f.form]||f.form)}</td>
+      <td>${evidenceCell(DLP_VALIDATION[f.validation]||f.validation)}</td>
+      <td>${evidenceCell(DLP_CONTEXT[f.context]||f.context)}</td>
+      <td class="mono">${f.subjectId===null||f.subjectId===undefined||f.subjectId===""?"연결 없음":evidenceCell(f.subjectId)}</td>
+      <td>${evidenceCell(f.source)}</td>
+      <td class="mono">${position}</td>
+      <td>${evidenceCell(f.reason)}</td>
+    </tr>`;
+  }).join(""):`<tr><td colspan="10" class="empty">${esc(hasEvidence
+    ? "표시할 최종 판정 근거가 없습니다."
+    : "이 검사에는 최종 판정 근거 목록이 기록되지 않았습니다.")}</td></tr>`;
+}
+function renderAi(ai,scope,scan,prefix=""){
+  const node=id=>scanNode(id,prefix);
+  const state=ai&&ai.status||"UNKNOWN";
+  const findings=ai&&Array.isArray(ai.findings)?ai.findings:[];
+  node("ai-chips").innerHTML=statusChip(state)+
+    (state==="COMPLETED"?`<span class="chip">AI 탐지 ${esc(findings.length)}건</span>`:"");
+  node("ai-model").innerHTML=ai&&ai.model?modelDetails(ai.model):"";
+  const coverage=ai&&ai.coverage;
+  const rangeState=coverage&&coverage.complete===true
+    ? (scope==="DELTA"&&hasDeltaOverlap(scan)?"선택 구간 검사 완료":"전체 검사 완료"):
+    (coverage&&coverage.complete===false?"검사 범위 미완료":"검사 범위 확인 안 됨");
+  node("ai-coverage").textContent=coverage
+    ? `${rangeState} · ${countText(coverage.processedCharacters)} / ${countText(coverage.totalCharacters)} 코드포인트 · 입력 창 ${countText(coverage.windows)}개`
+    : (state==="NOT_USED"?"":"검사 범위 정보가 없습니다.");
+  const notes=[];
+  if(state==="COMPLETED") notes.push("AI 탐지는 모델의 후보이며 정책 근거 채택과 다를 수 있습니다.");
+  if(state==="NOT_USED") notes.push("이 검사에서는 AI를 사용하지 않았습니다.");
+  else if(state==="PENDING"||state==="PROCESSING") notes.push("AI 검사가 끝날 때까지 최종 판정을 확인하세요.");
+  else if(state==="FAILED") notes.push("AI 검사에 실패했습니다. 규칙 결과만으로 AI 판정이 완료된 것은 아닙니다.");
+  else if(state!=="COMPLETED") notes.push("이 버전의 AI 검사 상태를 확인하지 못했습니다.");
+  if(coverage&&coverage.complete===false) notes.push("검사하지 못한 부분이 있으므로 전체 문서가 안전하다는 뜻이 아닙니다.");
+  if(ai&&ai.error){
+    const error=ai.error;
+    notes.push("AI 오류"+(error.code?" ["+error.code+"]":"")+": "+(error.message||"사유를 확인하지 못했습니다."));
   }
-  if(scan.note) notes.push(scan.note);
-  note.textContent=notes.join(" ");
-
-  const fs=scan.findings||[];
-  if(!fs.length){
-    tb.innerHTML='<tr><td colspan="6" class="empty">탐지된 항목이 없습니다.</td></tr>';
-    return;
+  node("ai-note").textContent=notes.join(" ");
+  node("ai-coordinate").textContent=scope==="DELTA"
+    ? (hasDeltaOverlap(scan)
+      ? "AI 위치: 수정 버전에서 추출한 전체 본문의 코드포인트 기준입니다. 0부터 세며 끝 위치는 제외합니다."
+      : "AI 위치: 추가된 줄을 모은 변경분 검사 입력의 코드포인트 기준입니다. 0부터 세며 끝 위치는 제외합니다. 전체 문서의 위치가 아닙니다.")
+    : (scope==="TEXT"?"AI 위치: 입력한 텍스트 원문의 코드포인트 기준입니다. 0부터 세며 끝 위치는 포함하지 않습니다.":"AI 위치: 추출된 전체 본문의 코드포인트 기준입니다. 0부터 세며 끝 위치는 포함하지 않습니다.");
+  node("ai-body").innerHTML=findings.length?findings.map(f=>`<tr>
+    <td>${esc(PII_LABELS[f.type]||f.type||"유형 미확인")} ${deltaOriginChip(scan,scope,f.start,f.end,"CODE_POINT")}</td>
+    <td class="mono">${esc(confidenceText(f.confidence))}</td>
+    <td class="mono">${esc(f.start)} → ${esc(f.end)}</td>
+    <td class="mono" style="overflow-wrap:anywhere">${esc(f.masked||"")}</td>
+  </tr>`).join(""):`<tr><td colspan="4" class="empty">${esc(state==="COMPLETED"
+    ? (coverage&&coverage.complete===true
+      ? (scope==="DELTA"&&hasDeltaOverlap(scan)
+        ? "선택 구간에서 AI가 탐지한 개인정보 항목이 없습니다."
+        : "AI가 탐지한 개인정보 항목이 없습니다.")
+      : "검사된 범위에서 AI가 탐지한 항목이 없습니다.")
+    : (state==="NOT_USED"?"AI 미사용 검사입니다.":"완료된 AI 탐지 결과가 없습니다."))}</td></tr>`;
+}
+function renderRule(rule,scope,decisionSource,scan,prefix=""){
+  const node=id=>scanNode(id,prefix);
+  const state=rule.status||"UNKNOWN";
+  const parts=[statusChip(state)];
+  if(state==="COMPLETED"){
+    parts.push(verdictChip(rule.verdict));
+    if(rule.score!==null&&rule.score!==undefined) parts.push(`<span class="chip">규칙 점수 ${esc(rule.score)}</span>`);
+    if(rule.threshold!==null&&rule.threshold!==undefined) parts.push(`<span class="chip">규칙 임계값 ${esc(rule.threshold)}</span>`);
   }
-  tb.innerHTML=fs.map(f=>`<tr>
-      <td class="mono" style="font-size:12px">${esc(f.patternName)}</td>
+  node("rule-title").textContent=decisionSource==="RULE"
+    ? (scope==="DELTA"?"규칙 기반 결과 · 변경 주변 판정":"규칙 기반 결과 · 주 판정"):
+    (decisionSource==="POLICY"?"기존 규칙 기반 결과 · 별도 비교":
+    (decisionSource==="AI_AND_RULE"?"규칙 점수 결과 · 별도 비교":"규칙 기반 결과 · 별도 비교"));
+  node("rule-chips").innerHTML=parts.join("");
+  const notes=[decisionSource==="AI"?"AI 최종 판정과 별도로 표시하는 규칙 결과입니다.":
+    (decisionSource==="POLICY"?"이 표는 기존 규칙 검사의 비교 결과입니다. 통합 정책의 판단 근거는 위 정책 근거 표에 표시합니다.":
+    (decisionSource==="AI_AND_RULE"?"이 표의 규칙 점수는 별도 비교입니다. 주 판정에는 확인된 카드·계좌 항목만 반영합니다.":"규칙 기반 검사 결과입니다."))];
+  notes.push("추가 검증의 체크섬 일치는 번호 확인 결과이며 문서 허용을 뜻하지 않습니다. 규칙 점수와 AI 확신도는 더하지 않습니다.");
+  if(state==="FAILED") notes.push("규칙 검사가 완료되지 않았습니다.");
+  if(state==="NOT_USED") notes.push("이 검사에서는 규칙 검사를 사용하지 않았습니다.");
+  if(rule.note) notes.push(rule.note);
+  node("rule-note").textContent=notes.join(" ");
+  node("rule-coordinate").textContent=scope==="DELTA"
+    ? (hasDeltaOverlap(scan)
+      ? "규칙 위치: 수정 버전에서 추출한 전체 본문의 UTF-16 기준 시작 위치 + 길이입니다."
+      : "규칙 위치: 추가된 줄을 모은 변경분 검사 입력의 UTF-16 기준 시작 위치 + 길이입니다. 전체 문서의 위치가 아닙니다.")
+    : (scope==="TEXT"?"규칙 위치: 입력한 텍스트 원문의 UTF-16 기준 시작 위치 + 길이입니다.":"규칙 위치: 추출된 전체 본문의 UTF-16 기준 시작 위치 + 길이입니다.");
+  const fs=Array.isArray(rule.findings)?rule.findings:[];
+  node("dlp-body").innerHTML=fs.length?fs.map(f=>`<tr>
+      <td class="mono" style="font-size:12px">${esc(f.patternName)} ${deltaOriginChip(scan,scope,f.matchOffset??f.offset,(f.matchOffset??f.offset)+(f.matchLength??f.length),"UTF16")}</td>
       <td>${esc(DLP_SEVERITY[f.severity]||f.severity)}</td>
       <td class="mono" style="font-size:12px">${esc(f.score)}${Number(f.scored)?"":' <span style="color:var(--ink-soft)">(미반영)</span>'}</td>
-      <td>${Number(f.verified)?'<span class="chip add">통과</span>':DASH}</td>
-      <td class="mono" style="font-size:11px;color:var(--ink-soft)">${esc(f.matchOffset)} +${esc(f.matchLength)}</td>
+      <td>${Number(f.verified)?'<span class="chip method" title="번호의 체크섬 일치. 문서 허용 판정이 아닙니다.">체크섬 일치</span>':DASH}</td>
+      <td class="mono" style="font-size:11px;color:var(--ink-soft)">${esc(f.matchOffset??f.offset)} +${esc(f.matchLength??f.length)}</td>
       <td class="mono" style="font-size:12px">${esc(f.maskedValue||"")}</td>
-    </tr>`).join("");
+    </tr>`).join(""):`<tr><td colspan="6" class="empty">${esc(state==="COMPLETED"?"규칙이 탐지한 항목이 없습니다.":"완료된 규칙 탐지 결과가 없습니다.")}</td></tr>`;
 }
 
-async function loadDlp(){
-  if(!active) return;
-  const vid=document.getElementById("dlp-version").value;
-  const scope=document.getElementById("dlp-scope").value;
-  if(!vid){ resetDlp("버전을 선택하세요."); return; }
+function maskedPreviewState(scan,scope){
+  if(scope!=="FULL"&&scope!=="DELTA") return "이 입력 방식은 검증된 문서 본문 미리보기를 제공하지 않습니다.";
+  if(scan.status!=="COMPLETED") return "검사가 완료되면 미리보기를 열 수 있습니다.";
+  if(typeof scan.textSha256!=="string"||!/^[a-f0-9]{64}$/i.test(scan.textSha256))
+    return "이전 검사 결과에는 본문 일치 확인 정보가 없어 미리보기를 제공하지 않습니다.";
+  if(scope==="DELTA"){
+    if(!hasDeltaOverlap(scan)||!Array.isArray(scan.deltaWindows))
+      return "이전 변경분 검사 결과에는 검사 구간 기록이 없어 미리보기를 제공하지 않습니다.";
+    if(scan.deltaComplete!==true||scan.deltaInputComplete===false
+        ||scan.deltaWindows.length===0||scan.deltaWindows.length!==scan.deltaExpectedWindows)
+      return "변경분 검사 구간이 완전하지 않아 미리보기를 제공하지 않습니다.";
+  }
+  for(const source of ["ai","rule"]){
+    const result=scan[source];
+    if(!result||!["COMPLETED","NOT_USED"].includes(result.status))
+      return "검사 경로 중 완료되지 않은 항목이 있어 미리보기를 제공하지 않습니다.";
+    if(!Array.isArray(result.findings))
+      return "검사 경로의 탐지 목록이 없어 미리보기를 제공하지 않습니다.";
+    if(source==="rule"&&result.status==="COMPLETED"&&result.verdict==="UNDETERMINED")
+      return "규칙 검사 범위를 확인할 수 없어 미리보기를 제공하지 않습니다.";
+    if(source==="ai"&&result.status==="COMPLETED"
+        &&(!result.coverage||result.coverage.complete!==true))
+      return "AI 검사 범위가 완전하지 않아 미리보기를 제공하지 않습니다.";
+  }
+  const policy=previewPolicyEvidence(scan);
+  if(["SHADOW","ENFORCE"].includes(scan.policyMode)&&!policy)
+    return "정책 근거가 없어 미리보기를 제공하지 않습니다.";
+  if(policy&&previewPolicyIssue(policy))
+    return "정책 근거가 불완전하여 미리보기를 제공하지 않습니다.";
+  if(!globalThis.crypto||!globalThis.crypto.subtle||!globalThis.TextEncoder)
+    return "현재 브라우저에서 본문 일치 확인을 지원하지 않아 미리보기를 제공하지 않습니다.";
+  return null;
+}
+function previewPolicyEvidence(scan){
+  if(scan.shadowPolicy&&typeof scan.shadowPolicy==="object") return scan.shadowPolicy;
+  return scan.policyVersion?scan:null;
+}
+function previewPolicyIssue(policy){
+  return !Array.isArray(policy.evidence)||policy.coverage!=="COMPLETE"
+    ||policy.evidenceCoordinateSystem!=="UNICODE_CODE_POINT"
+    ||policy.evidenceTruncated!==false
+    ||!Number.isInteger(policy.evidenceTotal)
+    ||policy.evidenceTotal!==policy.evidence.length;
+}
+function aiMaskSpans(text,findings){
+  const codePoints=Array.from(text);
+  const offsets=[0];
+  for(const point of codePoints) offsets.push(offsets[offsets.length-1]+point.length);
+  const spans=[];
+  for(const finding of findings){
+    const {start,end}=finding;
+    if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||end<=start||end>codePoints.length)
+      throw new Error("AI 탐지 위치가 본문 범위를 벗어납니다.");
+    spans.push({start:offsets[start],end:offsets[end]});
+  }
+  return spans.sort((a,b)=>a.start-b.start||a.end-b.end);
+}
+function ruleMaskSpans(text,findings){
+  const spans=[];
+  for(const finding of findings){
+    const start=finding.matchOffset??finding.offset;
+    const length=finding.matchLength??finding.length;
+    if(!Number.isInteger(start)||!Number.isInteger(length)||start<0||length<=0||start+length>text.length)
+      throw new Error("규칙 탐지 위치가 본문 범위를 벗어납니다.");
+    spans.push({start,end:start+length});
+  }
+  return spans.sort((a,b)=>a.start-b.start||a.end-b.end);
+}
+function explicitResidentFieldSpans(text){
+  const labels=/(?<![\p{L}\p{N}])(?:주민(?:[ \t]*등록)?[ \t]*번호|민증)[ \t]*[:：]/gu;
+  const spans=[];
+  for(const label of text.matchAll(labels)){
+    const start=label.index+label[0].length;
+    let cursor=start, end=start, lines=0;
+    while(cursor<text.length){
+      const newline=text.indexOf("\n",cursor);
+      const lineEnd=newline<0?text.length:newline+1;
+      const line=text.slice(cursor,newline<0?text.length:newline).replace(/\r$/,"");
+      if(lines>0&&line.trim()==="") break;
+      // A long field with no reliable boundary cannot be shown safely.
+      if(lines>=4||lineEnd-start>200)
+        throw new Error("주민등록번호 필드의 끝을 확인할 수 없어 미리보기를 제공하지 않습니다.");
+      end=lineEnd;
+      lines++;
+      cursor=lineEnd;
+      if(newline<0) break;
+    }
+    if(text.slice(start,end).trim()) spans.push({start,end});
+  }
+  return spans;
+}
+function combinedMaskSpans(scan,text,scope="FULL"){
+  const spans=[];
+  if(scan.ai.status==="COMPLETED") spans.push(...aiMaskSpans(text,scan.ai.findings));
+  if(scan.rule.status==="COMPLETED") spans.push(...ruleMaskSpans(text,scan.rule.findings));
+  const policy=previewPolicyEvidence(scan);
+  if(policy){
+    if(previewPolicyIssue(policy)) throw new Error("정책 근거가 불완전합니다.");
+    spans.push(...aiMaskSpans(text,policy.evidence));
+  }
+  const residentFields=explicitResidentFieldSpans(text);
+  if(scope==="DELTA"){
+    if(!Array.isArray(scan.deltaWindows)) throw new Error("변경분 검사 구간이 없습니다.");
+    spans.push(...residentFields.filter(span=>scan.deltaWindows.some(window=>
+      span.start<window.endUtf16&&span.end>window.startUtf16)));
+  }else{
+    spans.push(...residentFields);
+  }
+  return spans.sort((a,b)=>a.start-b.start||a.end-b.end);
+}
+function maskedRanges(scan,scope,text,spans){
+  if(scope==="FULL") return [{start:0,end:text.length,title:null}];
+  const ranges=[];
+  let previousEnd=0;
+  for(const window of scan.deltaWindows){
+    const start=window.startUtf16, end=window.endUtf16;
+    if(!Number.isInteger(start)||!Number.isInteger(end)||start<previousEnd||end<=start||end>text.length
+        ||!Number.isInteger(window.startLine)||!Number.isInteger(window.endLine))
+      throw new Error("변경분 검사 구간 기록을 확인할 수 없습니다.");
+    ranges.push({start,end,title:`검사 구간 · ${window.startLine}~${window.endLine}줄`});
+    previousEnd=end;
+  }
+  if(spans.some(span=>!ranges.some(range=>span.start>=range.start&&span.end<=range.end)))
+    throw new Error("탐지 위치와 검사 구간이 일치하지 않습니다.");
+  return ranges;
+}
+function maskSourceRange(text,start,end,spans){
+  let output="", cursor=start;
+  for(const span of spans){
+    if(span.end<=start||span.start>=end) continue;
+    const from=Math.max(cursor,span.start,start), to=Math.min(span.end,end);
+    if(to<=from) continue;
+    output+=text.slice(cursor,from);
+    output+=text.slice(from,to).replace(/[^\s]/gu,"█");
+    cursor=to;
+  }
+  return output+text.slice(cursor,end);
+}
+async function verifiedPreviewText(fileId,versionId,sha256,signal){
+  const response=await api(`${API}/${encodeURIComponent(fileId)}/versions/${encodeURIComponent(versionId)}/preview`,{signal});
+  if(!response.ok) throw new Error(response.status===401?"로그인이 필요합니다.":
+    response.status===403?"이 문서를 볼 권한이 없습니다.":`본문 조회 실패 (HTTP ${response.status})`);
+  const preview=await response.json();
+  if(preview.available!==true||preview.complete!==true||preview.truncated!==false||typeof preview.text!=="string")
+    throw new Error("본문 추출 또는 미리보기가 완전하지 않습니다.");
+  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(preview.text));
+  const actual=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
+  if(actual!==sha256.toLowerCase()) throw new Error("현재 본문과 검사 당시 본문이 일치하지 않습니다.");
+  return preview.text;
+}
+function setupMaskedPreviews(scan,scope,prefix=""){
+  if(prefix||scope==="TEXT") return;
+  const node=id=>scanNode(id,prefix);
+  const fileId=active;
+  const versionId=scope==="FULL"||scope==="DELTA"?node("dlp-version").value:null;
+  for(const engine of ["ai","rule"]){
+    const button=node(engine+"-masked-btn");
+    const note=node(engine+"-masked-note");
+    const content=node(engine+"-masked-content");
+    content.replaceChildren();
+    button.textContent="미리보기 열기";
+    button.onclick=null;
+    const reason=maskedPreviewState(scan,scope);
+    if(reason||!fileId||!versionId){
+      button.disabled=true;
+      note.textContent=reason||"문서와 버전을 선택하면 미리보기를 열 수 있습니다.";
+      continue;
+    }
+    button.disabled=false;
+    note.textContent="AI·규칙·정책 근거와 명시적 주민등록번호 필드를 합쳐 가립니다. 비식별 완료본이 아니며, 탐지되지 않은 정보는 그대로 보입니다.";
+    button.onclick=async()=>{
+      if(content.childNodes.length){
+        content.replaceChildren();
+        button.textContent="미리보기 열기";
+        return;
+      }
+      const generation=maskedPreviewGeneration;
+      const controller=new AbortController();
+      maskedPreviewControllers.push(controller);
+      button.disabled=true;
+      note.textContent="검사 당시 본문과 일치하는지 확인하는 중입니다…";
+      try{
+        const text=await verifiedPreviewText(fileId,versionId,scan.textSha256,controller.signal);
+        if(generation!==maskedPreviewGeneration||active!==fileId
+            ||node("dlp-version").value!==versionId) return;
+        const spans=combinedMaskSpans(scan,text,scope);
+        if(spans.length===0) throw new Error("가릴 탐지 항목이나 명시적 주민등록번호 필드가 없습니다.");
+        const ranges=maskedRanges(scan,scope,text,spans);
+        const fragment=document.createDocumentFragment();
+        for(const range of ranges){
+          if(range.title){
+            const title=document.createElement("p");
+            title.className="window-title";
+            title.textContent=range.title;
+            fragment.append(title);
+          }
+          const pre=document.createElement("pre");
+          pre.className="preview-content";
+          pre.textContent=maskSourceRange(text,range.start,range.end,spans);
+          fragment.append(pre);
+        }
+        content.replaceChildren(fragment);
+        note.textContent="AI·규칙·정책 근거와 명시적 주민등록번호 필드를 합쳐 가렸습니다. 비식별 완료본이 아니며, 탐지되지 않은 정보는 그대로 보입니다.";
+        button.textContent="미리보기 닫기";
+      }catch(err){
+        if(err.name!=="AbortError"&&generation===maskedPreviewGeneration){
+          content.replaceChildren();
+          note.textContent="미리보기를 표시할 수 없습니다: "+err.message;
+        }
+      }finally{
+        maskedPreviewControllers=maskedPreviewControllers.filter(item=>item!==controller);
+        if(generation===maskedPreviewGeneration) button.disabled=false;
+      }
+    };
+  }
+}
+
+function renderDlp(scan,scope,prefix=""){
+  if(!prefix) cancelMaskedPreviews();
+  const node=id=>scanNode(id,prefix);
+  const source=scan.decisionSource||(!scan.ai&&!scan.rule?"RULE":"UNKNOWN");
+  const state=scan.status||"UNKNOWN";
+  const sourceLabels={AI:"주 판정 · AI",AI_AND_RULE:"주 판정 · 6유형 AI + 카드·계좌 규칙",AI_CONTEXT_ONLY:"주 판정 · 6유형 AI",AI_UNAVAILABLE:"주 판정 · AI 모델 확인 불가",RULE:"주 판정 · 규칙",POLICY:"주 판정 · 통합 정책"};
+  const deltaSourceLabels={AI:"변경 주변 판정 · AI",AI_AND_RULE:"변경 주변 판정 · 6유형 AI + 카드·계좌 규칙",AI_CONTEXT_ONLY:"변경 주변 판정 · 6유형 AI",AI_UNAVAILABLE:"변경 주변 판정 · AI 모델 확인 불가",RULE:"변경 주변 판정 · 규칙",POLICY:"변경 주변 판정 · 통합 정책"};
+  const selectedLabels=scope==="DELTA"?deltaSourceLabels:sourceLabels;
+  const unknownLabel=scope==="DELTA"?"변경 주변 판정 출처 확인 안 됨":"주 판정 출처 확인 안 됨";
+  const parts=[`<span class="chip method">${esc(selectedLabels[source]||unknownLabel)}</span>`,statusChip(state)];
+  if(state==="COMPLETED") parts.push(verdictChip(scan.verdict));
+  if(source==="AI"&&scan.decisionPolicy==="AI_ANY_ENTITY_V1") parts.push('<span class="chip method">AI 대상 1건 이상</span>');
+  node("dlp-chips").innerHTML=parts.join("");
+  const notes=[];
+  if(source==="AI"&&scan.decisionPolicy==="AI_ANY_ENTITY_V1"){
+    const threshold=scan.ai&&scan.ai.model&&scan.ai.model.threshold;
+    notes.push("판정 기준: "+(threshold==null?"":("AI 확신도 "+confidenceText(threshold)+" 이상으로 "))+
+      "채택한 개인정보가 1건 이상이면 민감으로 판정합니다. 채택 항목이 0건일 때는 "+
+      (scope==="DELTA"?"선택 구간 검사가":"전체 검사가")+" 완료된 경우에만 민감하지 않음으로 판정합니다.");
+  }
+  if(source==="AI_AND_RULE"&&scan.decisionPolicy==="CONTEXT_AI_CARD_ACCOUNT_RULE_V1"){
+    notes.push("판정 기준: 6유형 AI 탐지 또는 확인된 신용카드·계좌 항목이 1건 이상이면 민감으로 판정합니다. 두 검사가 모두 완료되어야 민감하지 않음으로 판정합니다.");
+  }
+  if(source==="AI_CONTEXT_ONLY"&&scan.decisionPolicy==="CONTEXT_AI_CARD_ACCOUNT_RULE_V1"){
+    notes.push("6유형 AI 결과를 표시합니다. 카드·계좌 규칙 검사가 꺼져 있어 민감하지 않음 판정은 보류합니다.");
+  }
+  if(scan.verdict==="UNDETERMINED") notes.push("판정하지 못했습니다. 안전하다는 뜻이 아닙니다.");
+  if(scan.verdict==="REVIEW_REQUIRED") notes.push("담당자 검토가 필요한 판정입니다. 검토 전에는 비민감으로 취급하지 마세요.");
+  if(state==="PENDING"||state==="PROCESSING") notes.push(scope==="DELTA"
+    ? "변경 주변 검사가 진행 중입니다. 문서 전체는 FULL 결과를 확인하세요."
+    : "검사가 진행 중입니다. 완료된 최종 판정을 확인하세요.");
+  if(state==="FAILED") notes.push("검사가 완료되지 않았습니다. 안전하다는 뜻이 아닙니다.");
+  if(scope==="DELTA"&&hasDeltaOverlap(scan)) notes.push(deltaOverlapNote(scan));
+  if(scan.note) notes.push(scan.note);
+  if(scan.lastError) notes.push("검사 오류: "+scan.lastError);
+  node("dlp-note").textContent=notes.join(" ");
+  renderEvidence(scan,scope,prefix);
+  renderAi(scan.ai,scope,scan,prefix);
+  renderRule(scan.rule||(source==="RULE"
+    ? {status:state,verdict:scan.verdict,score:scan.totalScore,threshold:scan.threshold,findings:scan.findings}
+    : {status:"UNKNOWN",findings:[]}),scope,source,scan,prefix);
+  if(!prefix&&scope!=="TEXT") setupMaskedPreviews(scan,scope,prefix);
+}
+function dlpSelection(){
+  return {fileId:active,versionId:document.getElementById("dlp-version").value,scope:document.getElementById("dlp-scope").value};
+}
+function dlpSelectionKey(selection){ return JSON.stringify([selection.fileId,selection.versionId,selection.scope]); }
+function cancelDlpWork(){
+  dlpGeneration++;
+  if(dlpPollTimer!==null) clearTimeout(dlpPollTimer);
+  dlpPollTimer=null;
+  if(dlpController) dlpController.abort();
+  dlpController=null;
+  dlpPollCount=0;
+  document.getElementById("dlp-poll").textContent="";
+}
+function scheduleDlpPoll(selection,generation){
+  if(dlpPollCount>=DLP_POLL_LIMIT){
+    document.getElementById("dlp-poll").textContent="자동 조회 60회에 도달해 중지했습니다. 검사가 완료됐다는 뜻은 아닙니다. ‘검사 결과’를 눌러 다시 확인하세요.";
+    return;
+  }
+  document.getElementById("dlp-poll").textContent=`2초 간격으로 상태를 확인합니다 · 자동 조회 ${dlpPollCount} / ${DLP_POLL_LIMIT}회`;
+  dlpPollTimer=setTimeout(()=>{
+    dlpPollTimer=null;
+    if(generation!==dlpGeneration||dlpSelectionKey(selection)!==dlpSelectionKey(dlpSelection())) return;
+    dlpPollCount++;
+    loadDlp(true);
+  },DLP_POLL_INTERVAL);
+}
+async function loadDlp(fromPoll=false){
+  if(!fromPoll) cancelDlpWork();
+  const selection=dlpSelection();
+  if(!selection.fileId||!selection.versionId){ resetDlp("문서와 버전을 선택하세요."); return; }
+  const generation=dlpGeneration, request=++dlpRequest;
+  const key=dlpSelectionKey(selection);
+  const controller=new AbortController();
+  dlpController=controller;
+  const isCurrent=()=>generation===dlpGeneration&&request===dlpRequest&&key===dlpSelectionKey(dlpSelection());
+  if(!fromPoll) resetDlp("검사 결과를 조회하는 중입니다.");
   try{
-    const r=await api(`${API}/${active}/versions/${vid}/dlp?scope=${scope}`);
+    const r=await api(`${API}/${encodeURIComponent(selection.fileId)}/versions/${encodeURIComponent(selection.versionId)}/dlp?scope=${encodeURIComponent(selection.scope)}`,{signal:controller.signal});
+    if(!isCurrent()) return;
     if(r.status===404){
-      resetDlp(scope==="DELTA"
+      resetDlp(selection.scope==="DELTA"
         ? "변경분 검사 기록이 없습니다. 변경분 검사는 이전 버전과의 비교가 끝난 뒤에 적재되므로, 최초 버전에는 존재하지 않습니다."
         : "검사 기록이 없습니다.");
       return;
     }
+    if(r.status===401){ resetDlp("로그인한 뒤 검사 결과를 조회하세요."); return; }
     if(r.status===403){ resetDlp("이 문서를 열람할 권한이 없습니다."); return; }
     if(!r.ok) throw new Error("HTTP "+r.status);
-    renderDlp(await r.json());
-  }catch(err){ resetDlp("검사 결과 조회 실패: "+err.message); }
+    const scan=await r.json();
+    if(!isCurrent()) return;
+    renderDlp(scan,selection.scope);
+    const pending=["PENDING","PROCESSING"].includes(scan.status)||["PENDING","PROCESSING"].includes(scan.ai&&scan.ai.status);
+    if(pending) scheduleDlpPoll(selection,generation);
+    else document.getElementById("dlp-poll").textContent="";
+  }catch(err){
+    if(err.name!=="AbortError"&&isCurrent()) resetDlp("검사 결과 조회 실패: "+err.message);
+  }finally{
+    if(dlpController===controller) dlpController=null;
+  }
 }
 
-document.getElementById("dlp-btn").onclick=loadDlp;
-document.getElementById("dlp-version").onchange=loadDlp;
-document.getElementById("dlp-scope").onchange=loadDlp;
+document.getElementById("dlp-btn").onclick=()=>loadDlp();
+document.getElementById("dlp-version").onchange=()=>loadDlp();
+document.getElementById("dlp-scope").onchange=()=>loadDlp();
+window.addEventListener("pagehide",cancelDlpWork);
 
 document.getElementById("dlp-rescan").onclick=async()=>{
+  if(dlpRescanBusy) return;
+  if(!moduleFlags||(!moduleFlags.dlp&&!moduleFlags.ai)){ syncRescanControls(); return; }
   if(!active){ toast("문서를 먼저 선택하세요",true); return; }
   const vid=document.getElementById("dlp-version").value;
   const scope=document.getElementById("dlp-scope").value;
   if(!vid){ toast("버전을 선택하세요",true); return; }
+  cancelDlpWork();
+  const selection=dlpSelection(), generation=dlpGeneration;
+  const key=dlpSelectionKey(selection), controller=new AbortController();
+  dlpController=controller;
+  const isCurrent=()=>generation===dlpGeneration&&key===dlpSelectionKey(dlpSelection());
+  dlpRescanBusy=true;
+  syncRescanControls();
   try{
-    const r=await api(`${API}/${active}/versions/${vid}/dlp/rescan?scope=${scope}`,{method:"POST"});
+    const r=await api(`${API}/${encodeURIComponent(selection.fileId)}/versions/${encodeURIComponent(vid)}/dlp/rescan?scope=${encodeURIComponent(scope)}`,{method:"POST",signal:controller.signal});
+    if(!isCurrent()) return;
     if(r.status===401){ toast("로그인이 필요합니다",true); return; }
     if(r.status===403){ toast("재검사는 문서 소유자만 요청할 수 있습니다",true); return; }
     if(r.status===404){ toast("해당 문서의 버전이 아닙니다",true); return; }
     if(!r.ok) throw new Error("HTTP "+r.status);
     const j=await r.json();
+    if(!isCurrent()) return;
     // textReset이 true면 추출 실패로 굳어 있던 상태를 함께 되돌렸다는 뜻이다.
     // 형식 미지원·추출 실패로 판정 불가였던 버전은 이 되돌림이 있어야 다시 시도된다.
     toast("재검사를 요청했습니다" + (j.textReset ? " · 고착된 추출 상태도 되돌렸습니다" : ""));
-    setTimeout(loadDlp, 1200);
-  }catch(err){ toast("재검사 요청 실패: "+err.message,true); }
+    loadDlp();
+  }catch(err){ if(err.name!=="AbortError"&&isCurrent()) toast("재검사 요청 실패: "+err.message,true); }
+  finally{ dlpRescanBusy=false; syncRescanControls(); if(dlpController===controller) dlpController=null; }
 };
 
 /* ---------- diff ---------- */
@@ -1060,6 +1991,7 @@ document.getElementById("rt-create").onclick=async()=>{
   }catch(err){ toast("정책 생성 실패: "+err.message,true); }
 };
 async function loadPolicies(){
+  if(!moduleFlags||!moduleFlags.versioning) return;
   const tb=document.getElementById("rtbody");
   try{
     const r=await api(`/api/retention/policies`);
@@ -1109,6 +2041,7 @@ async function loadAuth(){
   const loginBox=document.getElementById("auth-login");
   const logoutBtn=document.getElementById("auth-logout");
   try{
+    const previousUser=currentUser;
     const r=await api("/api/auth/me");
     const v=await r.json();
     if(v.authenticated){
@@ -1122,23 +2055,37 @@ async function loadAuth(){
     }
     const cu=document.getElementById("c-user-state");
     if(cu) cu.innerHTML = currentUser
-      ? `작성자: <b>${currentUser}</b> (로그인 사용자)`
+      ? `작성자: <b>${esc(currentUser)}</b> (로그인 사용자)`
       : '로그인하면 작성자가 자동으로 채워집니다.';
     const aps=document.getElementById("ap-actor-state");
     if(aps) aps.innerHTML = currentUser
-      ? `요청·승인·반려는 현재 로그인 사용자 <b>${currentUser}</b>로 수행됩니다. (자기 승인 금지)`
+      ? `요청·승인·반려는 현재 로그인 사용자 <b>${esc(currentUser)}</b>로 수행됩니다. (자기 승인 금지)`
       : '요청·승인·반려는 <b>로그인한 사용자</b>로 수행됩니다. 먼저 로그인하세요.';
     const nfs=document.getElementById("nf-user-state");
     if(nfs) nfs.innerHTML = currentUser
-      ? `현재 로그인 사용자 <b>${currentUser}</b>의 알림입니다.`
+      ? `현재 로그인 사용자 <b>${esc(currentUser)}</b>의 알림입니다.`
       : '로그인하면 내 알림을 볼 수 있습니다.';
-    loadDelegation();
+    if(previousUser!==currentUser){
+      versionsRequest++;
+      cancelDlpWork();
+      cancelInspection();
+      clearPreview(currentUser?"문서 내용을 다시 불러옵니다.":"로그인한 뒤 문서 내용을 볼 수 있습니다.");
+      document.getElementById("inspect-results").hidden=true;
+      resetDlp(currentUser?"검사 결과를 다시 확인합니다.":"로그인한 뒤 검사 결과를 조회하세요.");
+    }
+    await loadModules();
+    await refreshVersioningContext();
   }catch(e){ state.textContent="인증 상태 확인 실패"; }
 }
-document.getElementById("auth-btn").onclick=async()=>{
+let loginPending=false;
+document.getElementById("auth-login").onsubmit=async(e)=>{
+  e.preventDefault();
+  if(loginPending) return;
   const u=document.getElementById("auth-user").value.trim();
   const p=document.getElementById("auth-pw").value;
   if(!u||!p){ toast("아이디와 비밀번호를 입력하세요",true); return; }
+  loginPending=true;
+  document.getElementById("auth-btn").disabled=true;
   const body=new URLSearchParams(); body.append("username",u); body.append("password",p);
   try{
     const r=await api("/api/auth/login",{method:"POST",
@@ -1148,6 +2095,10 @@ document.getElementById("auth-btn").onclick=async()=>{
     document.getElementById("auth-pw").value="";
     toast("로그인됨 · "+v.user); await loadAuth();
   }catch(err){ toast("로그인 실패: "+err.message,true); }
+  finally{
+    loginPending=false;
+    document.getElementById("auth-btn").disabled=false;
+  }
 };
 document.getElementById("auth-logout").onclick=async()=>{
   try{ await api("/api/auth/logout",{method:"POST"}); toast("로그아웃됨"); await loadAuth(); }
@@ -1158,8 +2109,7 @@ document.getElementById("auth-logout").onclick=async()=>{
 health(); setInterval(health,8000);
 loadAuth();
 renderDocs();
-loadPolicies();
-if(docs.length && docs[0]) selectDoc(docs[0].fileId);
+syncInspectControls();
 </script>
 </body>
 </html>

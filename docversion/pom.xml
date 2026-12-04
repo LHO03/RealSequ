@@ -29,6 +29,7 @@
 
     <modules>
         <module>dlp-core</module>
+        <module>ai-core</module>
         <module>docversion-app</module>
     </modules>
 
@@ -65,6 +66,11 @@
             <dependency>
                 <groupId>com.docversion</groupId>
                 <artifactId>dlp-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.docversion</groupId>
+                <artifactId>ai-core</artifactId>
                 <version>${project.version}</version>
             </dependency>
         </dependencies>

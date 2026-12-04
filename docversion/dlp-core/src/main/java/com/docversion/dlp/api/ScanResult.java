@@ -67,6 +67,6 @@ public record ScanResult(
 
     /** 차단 판단(RD-SRS-5.3)에 사용할 수 있는 확정 판정인지 여부. */
     public boolean isConclusive() {
-        return verdict != ScanVerdict.UNDETERMINED;
+        return verdict == ScanVerdict.SENSITIVE || verdict == ScanVerdict.NOT_SENSITIVE;
     }
 }

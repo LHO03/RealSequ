@@ -4,7 +4,10 @@
 #   mariadb : MariaDB 10.11 LTS (Flyway가 기동 시 스키마 자동 적용)
 #   adminer : DB 웹 뷰어 (versions/diffs 적재 결과를 눈으로 확인 — 데모/보고서용)
 #
-# 실행:  docker compose up --build
+# 모델 없는 Docker 앱(8080) 실행: docker compose --profile container-app up --build
+# AI 포함 실행: docker compose --profile ai up -d --build ai-service 후
+#              docker compose --profile container-app --profile ai up -d --build
+# 호스트 앱(8082) 사용 시: start-triple.ps1이 mariadb/mailhog만 실행
 # 정지:  docker compose down       (데이터 유지)
 #        docker compose down -v    (DB·저장소 볼륨까지 삭제, 초기화)
 # ============================================================
@@ -28,6 +31,9 @@ services:
       retries: 20
 
   app:
+    # 호스트에서 실행하는 8082 앱과 DB는 공유하지만 저장소는 별개다.
+    # 기본 `docker compose up -d`에서 이 앱을 함께 띄우지 않는다.
+    profiles: ["container-app"]
     build:
       context: .
       dockerfile: Dockerfile
@@ -45,10 +51,40 @@ services:
       SPRING_MAIL_PORT: 1025
       # 버전 스냅샷 저장 경로 (볼륨에 영속 → 재시작해도 이전 버전 콘텐츠 유지)
       DOCVERSION_STORAGE_BASE_PATH: /data/storage
+      DOCVERSION_MODULE_DLP: ${DOCVERSION_MODULE_DLP:-true}
+      DOCVERSION_MODULE_AI: ${DOCVERSION_MODULE_AI:-false}
+      DOCVERSION_MODULE_VERSIONING: ${DOCVERSION_MODULE_VERSIONING:-true}
+      DOCVERSION_DLP_POLICY_MODE: ${DOCVERSION_DLP_POLICY_MODE:-SHADOW}
+      DOCVERSION_AI_BASE_URL: ${DOCVERSION_AI_BASE_URL:-http://ai-service:8060}
     ports:
       - "8080:8080"
     volumes:
       - app-storage:/data/storage
+
+  ai-service:
+    profiles: ["ai"]
+    build:
+      context: .
+      dockerfile: ai-service/Dockerfile.context
+    environment:
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      TOKENIZERS_PARALLELISM: "false"
+    volumes:
+      - type: bind
+        source: ${DOCVERSION_CONTEXT_MODEL_SOURCE:-./models/context_v2_hard_negative_fresh_v1/mbert/trial_000/seed_42}
+        target: /models/seed_42
+        read_only: true
+        bind:
+          create_host_path: false
+    ports:
+      - "127.0.0.1:8060:8060"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8060/health', timeout=5).read()"]
+      interval: 15s
+      timeout: 8s
+      retries: 20
+      start_period: 180s
 
   adminer:
     image: adminer:latest
@@ -61,7 +97,7 @@ services:
     image: mailhog/mailhog:latest
     ports:
       - "8025:8025"            # 웹 메일함 http://localhost:8025 — 발송된 알림 메일을 눈으로 확인
-      # SMTP(1025)는 컨테이너 네트워크 안에서만 사용 (app → mailhog:1025)
+      - "127.0.0.1:1025:1025"  # start-triple.ps1의 호스트 Java 앱 → 로컬 SMTP
 
 volumes:
   mariadb-data:

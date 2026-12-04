@@ -12,8 +12,12 @@ import com.docversion.mapper.FilesVersionMapper;
 import com.docversion.mapper.VersionDiffMapper;
 import com.docversion.storage.StorageService;
 import com.docversion.text.VersionTextService;
+import com.docversion.ai.InspectionCoordinator;
+import com.docversion.ai.ModuleSettings;
+import com.docversion.ai.DlpResultStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -22,6 +26,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 /**
  * DLP 검사 작업자. (RD-SRS-5.1 저장 문서 판별)
@@ -50,7 +55,7 @@ public class DlpScanWorker {
     private static final int BATCH = 20;
 
     /** 이 시간(초)을 넘겨 PROCESSING에 머문 작업은 워커가 죽은 것으로 보고 회수한다. */
-    private static final long STALE_SECONDS = 120;
+    private static final long STALE_SECONDS = 300;
 
     /** 재시도 한도. 넘으면 FAILED로 확정하고 자동 재시도하지 않는다. */
     private static final int MAX_ATTEMPTS = 3;
@@ -71,6 +76,12 @@ public class DlpScanWorker {
      * 기본 폴링 주기 15초 기준으로 약 5분이다.
      */
     private static final int MAX_DELTA_WAIT_ATTEMPTS = 20;
+    private static final int MAX_DELTA_WINDOWS = 32;
+    private static final int MAX_DELTA_CODE_POINTS = 50_000;
+    private static final long MAX_DELTA_ELAPSED_NANOS = TimeUnit.SECONDS.toNanos(120);
+
+    @Value("${docversion.dlp.delta.context-lines:3}")
+    private int deltaContextLines = 3;
 
     private final DlpScanMapper scans;
     private final FilesVersionMapper versions;
@@ -79,19 +90,24 @@ public class DlpScanWorker {
     private final SensitiveDataScanner scanner;
     // 08/19 - RD-SRS-5.2: 변경분 검사는 9.4 비교 결과를 입력으로 쓴다.
     private final VersionDiffMapper diffs;
+    private final InspectionCoordinator coordinator;
+    private final ModuleSettings modules;
+    private final DlpResultStore resultStore;
 
     public DlpScanWorker(DlpScanMapper scans,
                          FilesVersionMapper versions,
                          StorageService storage,
                          VersionTextService versionText,
                          SensitiveDataScanner scanner,
-                         VersionDiffMapper diffs) {
+                         VersionDiffMapper diffs,
+                         InspectionCoordinator coordinator, ModuleSettings modules, DlpResultStore resultStore) {
         this.scans = scans;
         this.versions = versions;
         this.storage = storage;
         this.versionText = versionText;
         this.scanner = scanner;
         this.diffs = diffs;
+        this.coordinator=coordinator; this.modules=modules; this.resultStore=resultStore;
     }
 
     @Scheduled(fixedDelayString = "${docversion.dlp.worker.fixed-delay-ms:15000}",
@@ -104,25 +120,44 @@ public class DlpScanWorker {
     }
 
     /**
+     * Inspect one newly committed version without waiting for the periodic poll.
+     * The existing poll remains the recovery path when a wake-up is lost.
+     */
+    public boolean runPendingFullVersion(String versionId) {
+        if (!modules.inspectionEnabled()) return false;
+        Map<String, Object> row = scans.findByVersionAndScope(versionId, ScanScope.FULL.name());
+        if (row == null || !"PENDING".equals(row.get("status"))) return false;
+        long id = ((Number) row.get("id")).longValue();
+        long generation = ((Number) row.get("runGeneration")).longValue();
+        if (scans.claimGeneration(id, generation, Instant.now().getEpochSecond()) != 1) return false;
+        int attemptNo = ((Number) row.get("attempts")).intValue() + 1;
+        process(id, generation + 1, (String) row.get("fileId"), versionId,
+                ScanScope.FULL.name(), attemptNo);
+        return true;
+    }
+
+    /**
      * 한 번의 폴링. 정체 작업을 회수한 뒤 PENDING을 최대 {@code batch}건 검사한다.
      *
      * @return 실제로 점유해 처리한 작업 수(시험 확인용)
      */
     public int runOnce(int batch) {
+        if (!modules.inspectionEnabled()) return 0;
         long now = Instant.now().getEpochSecond();
-        scans.requeueStale(now - STALE_SECONDS, now);
+        scans.requeueStale(now - STALE_SECONDS, now, MAX_ATTEMPTS);
 
         List<Map<String, Object>> pending = scans.selectPending(batch);
         int handled = 0;
         for (Map<String, Object> row : pending) {
             long id = ((Number) row.get("id")).longValue();
             // 원자 점유: 다른 워커가 이미 잡았으면 건너뛴다.
-            if (scans.claim(id, Instant.now().getEpochSecond()) != 1) {
+            long generation=((Number)row.get("runGeneration")).longValue();
+            if (scans.claimGeneration(id,generation,Instant.now().getEpochSecond()) != 1) {
                 continue;
             }
             handled++;
             int attemptNo = ((Number) row.get("attempts")).intValue() + 1;   // claim이 +1 함
-            boolean canContinue = process(id,
+            boolean canContinue = process(id,generation+1,
                     (String) row.get("fileId"),
                     (String) row.get("versionId"),
                     (String) row.get("scope"),
@@ -142,66 +177,46 @@ public class DlpScanWorker {
      *
      * @return 이번 주기를 계속 진행해도 되면 true, 즉시 중단해야 하면 false
      */
-    private boolean process(long id, String fileId, String versionId, String scope, int attemptNo) {
+    private boolean process(long id, long generation, String fileId, String versionId, String scope, int attemptNo) {
         try {
             ScanScope scanScope = scopeOf(scope);
+            if (scanScope == ScanScope.DELTA) {
+                return processDelta(id, generation, fileId, versionId, attemptNo);
+            }
             String mime = versions.selectMimetype(versionId);
             String text;
             String unavailableReason;
-
-            if (scanScope == ScanScope.DELTA) {
-                // 변경분 검사(5.2). 9.4 비교가 산출한 unified diff에서 추가된 줄만 추린다.
-                // 별도 전처리기를 두지 않고 비교 결과를 그대로 재사용한다.
-                Map<String, Object> diff = diffs.findCompletedByToVersion(versionId);
-                if (diff == null) {
-                    if (attemptNo >= MAX_DELTA_WAIT_ATTEMPTS) {
-                        // 기다릴 만큼 기다렸다. 여기서 끊지 않으면 영원히 되돌려진다.
-                        //
-                        // FAILED가 아니라 UNDETERMINED로 마무리한다. 작업 자체는 정상적으로
-                        // 수행되었고, 다만 검사할 변경분을 확보하지 못했을 뿐이다. 이 구분은
-                        // 이 시스템 전반의 원칙이다 — 검사하지 못한 문서를 "민감하지 않음"으로
-                        // 표시하면 유출 차단이 무력화된다.
-                        //
-                        // 나중에 비교가 완료되면 재검사 API로 다시 돌릴 수 있다.
-                        saveResult(id, ScanResult.undetermined("RULE",
-                                "비교 결과가 나오지 않아 변경분을 검사하지 못했습니다"
-                                        + " (약 " + (MAX_DELTA_WAIT_ATTEMPTS / 4) + "분 대기 후 종료)"));
-                        log.warn("DLP 변경분 검사 대기 종료(UNDETERMINED): id={} file={} version={} — "
-                                        + "대응하는 비교 결과가 COMPLETED 상태로 존재하지 않습니다",
-                                id, fileId, versionId);
-                        return true;
-                    }
-                    // 비교가 아직 끝나지 않았거나 실패한 경우.
-                    // 예외로 처리하면 재시도 한도를 소모하므로, 다음 주기에 다시 보도록 되돌린다.
-                    scans.requeue(id, "비교 결과 대기 중", Instant.now().getEpochSecond());
-                    return true;
-                }
-                text = UnifiedDiffLines.addedLines(str(diff.get("hunksJson")));
-                unavailableReason = "변경분에서 검사할 내용을 찾지 못했습니다";
-            } else {
-                // 전체 검사(5.1). 버전 본문 전체가 대상이다.
-                String storageKey = versions.selectStorageKey(versionId);
-                if (storageKey == null) {
-                    throw new IllegalStateException("버전 storage_key 누락: " + versionId);
-                }
-                FileContent content = new FileContent(storage.readFile(storageKey).data(), mime);
-                // 추출 텍스트는 9.4 비교와 공유한다. 같은 문서를 두 번 파싱하지 않는다.
-                text = versionText.getOrExtract(versionId, content);
-                unavailableReason =
-                        "텍스트를 확보할 수 없어 판정하지 못했습니다(형식 미지원 또는 추출 실패)";
+            boolean inputComplete=false;
+            // 전체 검사(5.1). 버전 본문 전체가 대상이다.
+            String storageKey = versions.selectStorageKey(versionId);
+            if (storageKey == null) {
+                throw new IllegalStateException("버전 storage_key 누락: " + versionId);
             }
+            FileContent content = new FileContent(storage.readFile(storageKey).data(), mime);
+            if (modules.ai()) versions.invalidateUnknownTextCoverage(versionId);
+            // 추출 텍스트는 9.4 비교와 공유한다. 같은 문서를 두 번 파싱하지 않는다.
+            text = versionText.getOrExtract(versionId, content);
+            inputComplete=Boolean.TRUE.equals(versions.selectTextComplete(versionId));
+            unavailableReason =
+                    "텍스트를 확보할 수 없어 판정하지 못했습니다(형식 미지원 또는 추출 실패)";
 
             ScanResult result;
+            Map<String,Object> details=null;
             if (text == null || text.isBlank()) {
                 // 추출 불가를 "민감하지 않음"으로 처리하면 검사되지 않은 문서가
                 // 안전한 것으로 표시되어 유출 차단이 무력화된다.
                 // 작업 자체는 성공(COMPLETED)이되 판정은 불가(UNDETERMINED)로 남긴다.
-                result = ScanResult.undetermined("RULE", unavailableReason);
+                if (modules.ai()) {
+                    var outcome=coordinator.inspect(new ScanRequest(fileId,versionId,text==null?"":text,mime,scanScope),false);
+                    result=outcome.primary(); details=outcome.details();
+                } else result = ScanResult.undetermined("RULE", unavailableReason);
             } else {
-                result = scanner.scan(new ScanRequest(fileId, versionId, text, mime, scanScope));
+                var outcome=coordinator.inspect(new ScanRequest(fileId,versionId,text,mime,scanScope),
+                        inputComplete);
+                result=outcome.primary(); details=outcome.details();
             }
 
-            saveResult(id, result);
+            resultStore.save(id,generation,result,details);
             log.debug("DLP 검사 완료: file={} version={} scope={} verdict={} score={}",
                     fileId, versionId, scope, result.verdict(), result.totalScore());
             return true;
@@ -211,10 +226,10 @@ public class DlpScanWorker {
             long now = Instant.now().getEpochSecond();
             String msg = trim(e.getMessage());
             if (attemptNo >= MAX_ATTEMPTS) {
-                scans.markFailed(id, msg, now);
+                scans.failOwned(id,generation,msg,now);
                 log.warn("DLP 검사 실패 확정(FAILED, {}회): id={} file={} {}", attemptNo, id, fileId, msg);
             } else {
-                scans.requeue(id, msg, now);
+                scans.requeueOwned(id,generation,msg,now);
                 log.info("DLP 검사 실패 → 재시도 예약({}회): id={} file={} {}", attemptNo, id, fileId, msg);
             }
             return true;
@@ -223,14 +238,128 @@ public class DlpScanWorker {
             // Error 계열(OutOfMemoryError, StackOverflowError, NoClassDefFoundError 등).
             //
             // 이 갈래가 없으면 catch(Exception)을 그대로 통과해 작업이 PROCESSING에 남고,
-            // 120초 뒤 requeueStale이 회수해 같은 실패를 무한히 반복한다. 반복될 때마다
+            // 300초 뒤 requeueStale이 회수해 같은 실패를 반복할 수 있다. 반복될 때마다
             // 자원을 다시 고갈시키므로, 그 순간의 업로드나 결재 요청까지 함께 실패한다.
             //
             // 대량 문서를 연속으로 검사할 때(정확도 측정 등) 특히 위험하다. 한 건이
             // 서버 전체를 흔들지 않도록, 시도 횟수와 무관하게 즉시 FAILED로 확정한다.
-            failFatal(id, fileId, t);
+            failFatal(id,generation,fileId,t);
             return false;
         }
+    }
+
+    /**
+     * 변경 지점의 새 버전 본문을 기준으로 각 문맥 창을 독립 검사한다.
+     * FULL은 별도 작업이며, 이 결과를 전체 문서의 안전 판정으로 사용하지 않는다.
+     */
+    private boolean processDelta(long id, long generation, String fileId, String versionId, int attemptNo) {
+        Map<String, Object> diff = diffs.findCompletedByToVersion(versionId);
+        if (diff == null) {
+            if (attemptNo >= MAX_DELTA_WAIT_ATTEMPTS) {
+                saveDeltaUndetermined(id, generation,
+                        "비교 결과가 나오지 않아 변경 지점을 검사하지 못했습니다");
+                log.warn("DLP 변경 주변 검사 대기 종료: id={} file={} version={}", id, fileId, versionId);
+            } else {
+                scans.requeueOwned(id, generation, "비교 결과 대기 중", Instant.now().getEpochSecond());
+            }
+            return true;
+        }
+
+        String diffMethod = str(diff.get("diffMethod"));
+        if (!"myers".equals(diffMethod) && !"myers_extracted".equals(diffMethod)) {
+            saveDeltaUndetermined(id, generation, "줄 단위 비교를 할 수 없어 변경 지점을 특정하지 못했습니다");
+            return true;
+        }
+        Object sourceCoverage = diff.get("sourceTextComplete");
+        boolean sourceComplete = Boolean.TRUE.equals(sourceCoverage)
+                || sourceCoverage instanceof Number n && n.intValue() == 1;
+        if (!sourceComplete) {
+            saveDeltaUndetermined(id, generation, "비교에 사용한 원문 추출이 불완전해 변경 주변을 검사하지 못했습니다");
+            return true;
+        }
+
+        String storageKey = versions.selectStorageKey(versionId);
+        if (storageKey == null) {
+            throw new IllegalStateException("버전 storage_key 누락: " + versionId);
+        }
+        String mime = versions.selectMimetype(versionId);
+        FileContent content = new FileContent(storage.readFile(storageKey).data(), mime);
+        String fullText = versionText.getOrExtract(versionId, content);
+        if (fullText == null || !Boolean.TRUE.equals(versions.selectTextComplete(versionId))) {
+            saveDeltaUndetermined(id, generation, "새 버전 텍스트를 완전하게 확보하지 못했습니다");
+            return true;
+        }
+
+        List<DeltaWindows.Window> windows;
+        try {
+            windows = DeltaWindows.fromUnifiedDiff(str(diff.get("hunksJson")), fullText, deltaContextLines);
+        } catch (IllegalArgumentException invalidDiff) {
+            saveDeltaUndetermined(id, generation, "변경 지점 또는 검사 창을 확인할 수 없습니다");
+            return true;
+        }
+        if (windows.isEmpty() || windows.size() > MAX_DELTA_WINDOWS) {
+            saveDeltaUndetermined(id, generation, "변경 주변 검사 창 수가 처리 한도를 넘었습니다");
+            return true;
+        }
+        int totalCodePoints = 0;
+        for (DeltaWindows.Window window : windows) {
+            int codePoints = window.text().codePointCount(0, window.text().length());
+            if (codePoints > MAX_DELTA_CODE_POINTS
+                    || totalCodePoints > MAX_DELTA_CODE_POINTS - codePoints) {
+                saveDeltaUndetermined(id, generation, "변경 주변 검사 입력이 길이 한도를 넘었습니다");
+                return true;
+            }
+            totalCodePoints += codePoints;
+        }
+
+        List<DeltaInspectionAggregator.Item> inspected = new ArrayList<>();
+        String incompleteReason = null;
+        long started = System.nanoTime();
+        for (DeltaWindows.Window window : windows) {
+            if (System.nanoTime() - started > MAX_DELTA_ELAPSED_NANOS) {
+                incompleteReason = "변경 주변 검사 시간 한도에 도달했습니다";
+                break;
+            }
+            InspectionCoordinator.Outcome outcome;
+            try {
+                outcome = coordinator.inspect(new ScanRequest(fileId, versionId,
+                        window.text(), mime, ScanScope.DELTA), true);
+            } catch (RuntimeException engineFailure) {
+                // 한 구간의 엔진 실패 때문에 다른 구간의 확정 탐지까지 버리지 않는다.
+                Map<String, Object> failureDetails = new HashMap<>();
+                failureDetails.put("scope", ScanScope.DELTA.name());
+                failureDetails.put("decisionSource", modules.decisionSource());
+                failureDetails.put("decisionPolicy", "DELTA_OVERLAP_V1");
+                failureDetails.put("rule", Map.of("status", modules.dlp() ? "FAILED" : "NOT_USED",
+                        "verdict", "UNDETERMINED", "findings", List.of()));
+                failureDetails.put("ai", Map.of("status", modules.ai() ? "FAILED" : "NOT_USED",
+                        "findings", List.of()));
+                outcome = new InspectionCoordinator.Outcome(
+                        ScanResult.undetermined("DELTA_OVERLAP_V1", "변경 주변 한 구간의 검사에 실패했습니다"),
+                        failureDetails);
+            }
+            inspected.add(new DeltaInspectionAggregator.Item(window, outcome));
+        }
+        DeltaInspectionAggregator.Combined combined = DeltaInspectionAggregator.combine(
+                fullText, deltaContextLines, windows.size(), inspected, incompleteReason);
+        resultStore.save(id, generation, combined.result(), combined.details());
+        log.debug("DLP 변경 주변 검사 완료: file={} version={} windows={} verdict={}",
+                fileId, versionId, windows.size(), combined.result().verdict());
+        return true;
+    }
+
+    private void saveDeltaUndetermined(long id, long generation, String reason) {
+        Map<String, Object> details = new HashMap<>();
+        details.put("scope", ScanScope.DELTA.name());
+        details.put("deltaInputPolicy", "OVERLAP_V1");
+        details.put("deltaContextLines", deltaContextLines);
+        details.put("deltaWindows", List.of());
+        details.put("deltaInputComplete", false);
+        details.put("decisionSource", "DELTA_OVERLAP_V1");
+        details.put("decisionPolicy", "DELTA_OVERLAP_V1");
+        details.put("ai", Map.of("status", modules.ai() ? "FAILED" : "NOT_USED", "findings", List.of()));
+        details.put("rule", Map.of("status", modules.dlp() ? "FAILED" : "NOT_USED", "findings", List.of()));
+        resultStore.save(id, generation, ScanResult.undetermined("DELTA_OVERLAP_V1", reason), details);
     }
 
     /**
@@ -240,11 +369,11 @@ public class DlpScanWorker {
      * 남고 stale 회수가 다시 집게 되는데, 그때는 자원 상황이 달라져 있을 수 있으므로
      * 재시도에 의미가 생긴다.
      */
-    private void failFatal(long id, String fileId, Throwable t) {
+    private void failFatal(long id,long generation,String fileId,Throwable t) {
         String msg = t.getClass().getSimpleName()
                 + (t.getMessage() == null ? "" : ": " + t.getMessage());
         try {
-            scans.markFailed(id, trim("재시도 없이 실패 확정 — " + msg), Instant.now().getEpochSecond());
+            scans.failOwned(id,generation,trim("재시도 없이 실패 확정 — " + msg), Instant.now().getEpochSecond());
         } catch (Throwable ignored) {
             // 기록 실패는 삼킨다. 아래 로그가 유일한 흔적이 된다.
         }
@@ -335,6 +464,7 @@ public class DlpScanWorker {
 
     /** 판정이 확정되지 않은 상태인지. 조회 API의 표시 판단에 쓴다. */
     public static boolean isConclusive(String verdict) {
-        return verdict != null && !ScanVerdict.UNDETERMINED.name().equals(verdict);
+        return ScanVerdict.SENSITIVE.name().equals(verdict)
+                || ScanVerdict.NOT_SENSITIVE.name().equals(verdict);
     }
 }

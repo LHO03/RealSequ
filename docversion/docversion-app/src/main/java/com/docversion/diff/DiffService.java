@@ -194,10 +194,9 @@ public class DiffService {
      * 내용은 분명히 달라졌고, 다만 그 차이를 줄 단위로 세지 못했을 뿐이다. 요약 문구가
      * 그 구분을 지고 있으므로 문구를 지우거나 줄이지 말 것.
      *
-     * <p>hunks와 unifiedDiff를 비우는 것에는 부수 효과가 하나 있다. 변경분 검사(5.2)는
-     * unified diff에서 추가된 줄을 뽑아 입력으로 쓰므로, 비어 있으면 DELTA 검사가
-     * 적재되지 않는다. 이는 의도한 동작이다. 전체 검사(5.1)는 버전 본문 전체를 대상으로
-     * 하므로 그대로 수행되며, 민감 데이터 판별 자체에는 공백이 생기지 않는다.
+     * <p>hunks와 unifiedDiff가 비어 있으면 DELTA는 변경 위치를 특정할 수 없어
+     * UNDETERMINED로 기록한다. 전체 검사(5.1)는 버전 본문 전체를 대상으로
+     * 별도로 수행한다.
      */
     private DiffResult degradeToHashOnly(DiffResult result, String reason) {
         log.info("[비교] 줄 단위 비교 생략 — {} (해시 비교로 대체)", reason);

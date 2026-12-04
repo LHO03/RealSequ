@@ -68,4 +68,10 @@ public interface VersionDiffMapper {
                        @Param("fromVersionId") String fromVersionId,
                        @Param("toVersionId") String toVersionId,
                        @Param("now") long now);
+
+    /** 명시적 DELTA 재검사에서 완전성이 미기록 또는 불완전한 비교만 다시 계산한다. */
+    int resetIncompleteCompletedToPending(@Param("fileId") String fileId,
+                                          @Param("fromVersionId") String fromVersionId,
+                                          @Param("toVersionId") String toVersionId,
+                                          @Param("now") long now);
 }

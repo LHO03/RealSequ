@@ -80,3 +80,25 @@ desktop.ini
 /storage/
 /docversion/storage/
 /docversion/docversion-app/storage/
+
+# Local BERT comparison environment and downloaded/checkpoint weights
+/.venv-dlp/
+/experiments/bert_dlp/cache/
+/experiments/bert_dlp/runs/
+/experiments/bert_dlp/java_classes/
+
+# Received research bundle is kept locally; selected source lives in experiments/.
+/AI 코드/
+
+# GitHub 배포에 포함하지 않는 로컬 자료와 생성물
+/tmp/
+/outputs/
+/report/
+/benchmarks/
+/docversion/dlp-eval/
+/docversion/models/
+**/__pycache__/
+*.pyc
+*.log
+hs_err_pid*
+replay_pid*

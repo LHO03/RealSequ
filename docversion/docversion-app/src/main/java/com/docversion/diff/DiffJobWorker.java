@@ -3,7 +3,6 @@ package com.docversion.diff;
 import com.docversion.diff.DiffTypes.DiffResult;
 import com.docversion.domain.FileContent;
 import com.docversion.mapper.FilesVersionMapper;
-import com.docversion.dlp.UnifiedDiffLines;
 import com.docversion.mapper.DlpScanMapper;
 import com.docversion.mapper.VersionDiffMapper;
 import com.docversion.storage.StorageService;
@@ -33,7 +32,10 @@ import java.util.Map;
  * (본격적인 분산 락/SKIP LOCKED은 P2 과제. 여기서는 원자 UPDATE 점유 + stale 회수로 충분.)
  */
 @Component
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="docversion.modules.versioning",havingValue="true",matchIfMissing=true)
 public class DiffJobWorker {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.docversion.ai.ModuleSettings modules;
 
     private static final Logger log = LoggerFactory.getLogger(DiffJobWorker.class);
 
@@ -141,8 +143,9 @@ public class DiffJobWorker {
 
             // 08/19 - RD-SRS-5.2: 변경분 검사 적재.
             //   비교 결과가 나와야 변경분이 존재하므로 여기가 적재 지점이다.
-            //   추가된 줄이 없으면(삭제만 있거나 바이너리 해시 비교) 검사할 대상이 없다.
-            enqueueDeltaScan(fileId, toVersionId, diff.unifiedDiff);
+            // 삭제나 공백 편집도 주변 문맥을 바꿀 수 있다. 해시만 비교할 수 있는
+            // 변경도 DELTA를 적재하고, 검사 범위를 특정할 수 없으면 판정 불가로 남긴다.
+            enqueueDeltaScan(fileId, toVersionId, diff);
             return true;
 
         } catch (Exception e) {
@@ -194,15 +197,16 @@ public class DiffJobWorker {
      * 변경분 검사 적재(RD-SRS-5.2).
      *
      * <p>전체 검사(FULL)는 버전 생성 직후 이미 적재되어 있다. 여기서는 그와 별개로
-     * "이번 수정으로 민감 데이터가 새로 들어왔는가"에 답하는 작업을 추가한다.
+     * "이번 수정 지점 주변에 민감 데이터가 있는가"에 답하는 작업을 추가한다.
      * 두 검사는 다른 질문에 답하므로 결과를 각각 보관한다.
      *
      * <p>적재 실패가 비교 결과를 되돌려서는 안 되므로 예외를 삼킨다.
      */
-    private void enqueueDeltaScan(String fileId, String toVersionId, String unifiedDiff) {
+    private void enqueueDeltaScan(String fileId, String toVersionId, DiffResult diff) {
+        if (!modules.inspectionEnabled()) return;
         try {
-            if (!UnifiedDiffLines.hasAddedLines(unifiedDiff)) {
-                return;   // 추가된 줄이 없으면 검사 대상이 없다
+            if (diff.oldHash.equals(diff.newHash)) {
+                return;   // 원본 바이트가 같으면 실제 변경이 없다
             }
             dlpScans.insertPending(fileId, toVersionId, "DELTA", Instant.now().getEpochSecond());
             log.debug("DLP 변경분 검사 적재(PENDING/DELTA): file={} version={}", fileId, toVersionId);

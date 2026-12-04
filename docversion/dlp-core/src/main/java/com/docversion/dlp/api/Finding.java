@@ -21,6 +21,13 @@ import java.util.Objects;
  * @param length      매칭된 길이
  * @param maskedValue 일부만 노출한 값. 원문 복원이 불가능한 형태여야 한다
  * @param verified    추가 검증기(체크섬 등)를 통과했는지 여부. 검증기가 없는 규칙은 false
+ * @param form        원문에서 보이는 값의 형태
+ * @param validationStatus 유형별 형식/검증 상태. PASS는 발급 사실을 뜻하지 않는다
+ * @param source      RULE 또는 ML
+ * @param context     PRIVATE, EMERGENCY, BUSINESS, PUBLIC, UNKNOWN 중 하나
+ * @param subjectKey 같은 사람/기록과 연결할 수 있을 때만 부여한 내부 연결 키
+ * @param disposition 문서 판정에 사용할 때 확인/검토/제외 여부
+ * @param reason      원문을 포함하지 않는 판단 근거
  */
 public record Finding(
         String patternName,
@@ -29,7 +36,14 @@ public record Finding(
         int offset,
         int length,
         String maskedValue,
-        boolean verified
+        boolean verified,
+        EntityForm form,
+        ValidationStatus validationStatus,
+        String source,
+        String context,
+        String subjectKey,
+        EvidenceDisposition disposition,
+        String reason
 ) {
     public Finding {
         Objects.requireNonNull(patternName, "patternName");
@@ -44,5 +58,18 @@ public record Finding(
         if (score < 0) {
             throw new IllegalArgumentException("score는 음수일 수 없습니다: " + score);
         }
+        form = Objects.requireNonNull(form, "form");
+        validationStatus = Objects.requireNonNull(validationStatus, "validationStatus");
+        source = Objects.requireNonNull(source, "source");
+        context = Objects.requireNonNull(context, "context");
+        disposition = Objects.requireNonNull(disposition, "disposition");
+    }
+
+    /** Legacy constructor retained for current DB-backed rule and AI paths. */
+    public Finding(String patternName, Severity severity, int score, int offset,
+                   int length, String maskedValue, boolean verified) {
+        this(patternName, severity, score, offset, length, maskedValue, verified,
+                EntityForm.FULL, verified ? ValidationStatus.PASS : ValidationStatus.UNKNOWN,
+                "RULE", "UNKNOWN", null, EvidenceDisposition.REVIEW, null);
     }
 }

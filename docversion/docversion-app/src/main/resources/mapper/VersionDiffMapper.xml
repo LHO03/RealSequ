@@ -74,6 +74,10 @@
             deleted_lines = #{deletedLines},
             summary = #{summary},
             hunks_json = #{hunksJson},
+            source_text_complete = (
+                COALESCE((SELECT v.text_complete FROM files_versions v WHERE v.version_id=version_diffs.from_version_id),0)
+                AND COALESCE((SELECT v.text_complete FROM files_versions v WHERE v.version_id=version_diffs.to_version_id),0)
+            ),
             last_error = NULL,
             updated_at = #{now}
         WHERE id = #{id}
@@ -101,10 +105,21 @@
           AND status = 'FAILED'
     </update>
 
+    <!-- DELTA 수동 재검사: 완전성 미기록/불완전 완료 비교만 다시 계산한다. -->
+    <update id="resetIncompleteCompletedToPending">
+        UPDATE version_diffs
+           SET status = 'PENDING', attempts = 0, last_error = NULL, updated_at = #{now}
+         WHERE file_id = #{fileId}
+           AND from_version_id = #{fromVersionId}
+           AND to_version_id = #{toVersionId}
+           AND status = 'COMPLETED'
+           AND (source_text_complete IS NULL OR source_text_complete = 0)
+    </update>
 
-    <!-- 08/19 - RD-SRS-5.2 변경분 검사용.
-         해당 버전을 결과로 갖는 완료된 비교의 unified diff를 가져온다.
-         DLP 워커가 여기서 추가된 줄만 추려 검사 대상으로 삼는다. -->
+
+    <!-- RD-SRS-5.2 변경 주변 검사용.
+         해당 버전을 결과로 갖는 완료된 비교의 unified diff와 추출 범위를 가져온다.
+         DLP 워커가 변경 위치 앞뒤의 새 버전 문맥을 검사 대상으로 삼는다. -->
     <select id="findCompletedByToVersion" resultType="map">
         SELECT id,
                file_id      AS fileId,
@@ -112,7 +127,8 @@
                to_version_id   AS toVersionId,
                diff_method  AS diffMethod,
                added_lines  AS addedLines,
-               hunks_json   AS hunksJson
+               hunks_json   AS hunksJson,
+               source_text_complete AS sourceTextComplete
           FROM version_diffs
          WHERE to_version_id = #{toVersionId} AND status = 'COMPLETED'
          ORDER BY id DESC

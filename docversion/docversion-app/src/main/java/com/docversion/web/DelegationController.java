@@ -12,6 +12,7 @@ import java.util.Map;
  * <p>P1: 예외→HTTP 매핑은 GlobalExceptionHandler로 일원화(잘못된 입력→400, 상태 충돌→409).
  */
 @RestController
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="docversion.modules.versioning",havingValue="true",matchIfMissing=true)
 @RequestMapping("/api/approval/delegation")
 public class DelegationController {
 

@@ -119,6 +119,7 @@ public class VersionTextService {
 
         String mime = content.mimeType();
         String text;
+        boolean complete=true;
 
         // 선언된 MIME이 아니라 내용까지 보고 판단한다. 업로드 클라이언트가 붙이는
         // Content-Type은 믿을 수 없다 — curl은 확장자 표에 없는 .docx에
@@ -133,6 +134,7 @@ public class VersionTextService {
                 return null;
             }
             text = ex.text();
+            complete=ex.complete();
 
         } else if (!DiffService.isBinaryContent(content)) {
             // 평문 텍스트. 추출기를 거치지 않고 그대로 문자열로 읽는다.
@@ -155,6 +157,8 @@ public class VersionTextService {
             return null;
         }
         String key = textKeyOf(storageKey);
+        // Record coverage even if writing the optional text cache fails.
+        versions.updateTextComplete(versionId,complete);
         try {
             storage.writeFile(key, new FileContent(
                     text.getBytes(StandardCharsets.UTF_8), "text/plain"));

@@ -1,0 +1,8 @@
+{
+  "key": "mbert",
+  "model_id": "google-bert/bert-base-multilingual-cased",
+  "revision": "3f076fdb1ab68d5b2880cb87a0886f315b8146f8",
+  "special_token_layout": "CLS-X-SEP",
+  "token_type_ids": "all_zero",
+  "offset_backend": "checkpoint_fast_tokenizer"
+}

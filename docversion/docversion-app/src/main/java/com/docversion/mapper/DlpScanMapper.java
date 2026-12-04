@@ -14,6 +14,20 @@ import java.util.Map;
  */
 @Mapper
 public interface DlpScanMapper {
+    @org.apache.ibatis.annotations.Update("UPDATE dlp_scans SET status='PROCESSING',attempts=attempts+1,run_generation=run_generation+1,updated_at=#{now} WHERE id=#{id} AND status='PENDING' AND run_generation=#{generation}")
+    int claimGeneration(@Param("id")long id,@Param("generation")long generation,@Param("now")long now);
+
+    @org.apache.ibatis.annotations.Select("SELECT status,run_generation AS runGeneration FROM dlp_scans WHERE id=#{id} FOR UPDATE")
+    Map<String,Object> lockState(@Param("id")long id);
+
+    @org.apache.ibatis.annotations.Update("UPDATE dlp_scans SET engine_run_id=#{runId} WHERE id=#{id}")
+    int setEngineRun(@Param("id")long id,@Param("runId")String runId);
+
+    @org.apache.ibatis.annotations.Update("UPDATE dlp_scans SET status='PENDING',last_error=#{error},updated_at=#{now} WHERE id=#{id} AND status='PROCESSING' AND run_generation=#{generation}")
+    int requeueOwned(@Param("id")long id,@Param("generation")long generation,@Param("error")String error,@Param("now")long now);
+
+    @org.apache.ibatis.annotations.Update("UPDATE dlp_scans SET status='FAILED',last_error=#{error},updated_at=#{now} WHERE id=#{id} AND status='PROCESSING' AND run_generation=#{generation}")
+    int failOwned(@Param("id")long id,@Param("generation")long generation,@Param("error")String error,@Param("now")long now);
 
     /**
      * 검사 작업 적재. 같은 버전·같은 범위의 작업이 이미 있으면 아무것도 하지 않는다.
@@ -23,6 +37,22 @@ public interface DlpScanMapper {
                       @Param("versionId") String versionId,
                       @Param("scope") String scope,
                       @Param("now") long now);
+
+    /** Version write transaction: propagate any insert failure so the version rolls back. */
+    int insertRequired(@Param("fileId") String fileId,
+                       @Param("versionId") String versionId,
+                       @Param("scope") String scope,
+                       @Param("now") long now);
+
+    /** Retained versions with no FULL job, in stable keyset order. */
+    List<Map<String, Object>> selectMissingFullAfter(@Param("afterVersionId") String afterVersionId,
+                                                      @Param("limit") int limit);
+
+    /** Number of retained versions for which no FULL job exists. */
+    long countMissingFull();
+
+    /** FULL job counts by status and verdict for reconciliation observability. */
+    List<Map<String, Object>> countFullByState();
 
     /** PENDING 작업 조회(오래된 것부터). */
     List<Map<String, Object>> selectPending(@Param("limit") int limit);
@@ -34,13 +64,14 @@ public interface DlpScanMapper {
     int claim(@Param("id") long id, @Param("now") long now);
 
     /**
-     * 정체 작업 회수. PROCESSING에 오래 머문 작업을 PENDING으로 되돌린다.
+     * 정체 작업 회수. 남은 시도가 있으면 PENDING, 한도에 닿았으면 FAILED로 둔다.
      *
-     * <p>회수 시 시도 횟수도 함께 올린다. 올리지 않으면 점유 직후 반복적으로
-     * 비정상 종료하는 작업이 실패로 확정되지 못하고 무한히 순환한다.
-     * (9.x 알림 아웃박스에서 확인된 사항을 반영)
+     * <p>점유 시 이미 시도 횟수를 올렸으므로 회수에서는 중복으로 올리지 않는다.
+     * 세대 번호를 증가시켜 늦게 돌아온 이전 작업자의 결과 저장을 막는다.
      */
-    int requeueStale(@Param("threshold") long threshold, @Param("now") long now);
+    int requeueStale(@Param("threshold") long threshold,
+                     @Param("now") long now,
+                     @Param("maxAttempts") int maxAttempts);
 
     /** 판정 완료 기록. */
     int markCompleted(@Param("id") long id,

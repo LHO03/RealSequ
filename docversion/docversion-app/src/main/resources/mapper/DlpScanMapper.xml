@@ -20,12 +20,52 @@
             (#{fileId}, #{versionId}, #{scope}, 'PENDING', 0, #{now}, #{now})
     </insert>
 
+    <!-- Required by the version transaction: errors must not be converted to success. -->
+    <insert id="insertRequired">
+        INSERT INTO dlp_scans
+            (file_id, version_id, scope, status, attempts, created_at, updated_at)
+        VALUES
+            (#{fileId}, #{versionId}, #{scope}, 'PENDING', 0, #{now}, #{now})
+    </insert>
+
+    <!-- Keyset scan over retained versions. The unique (version_id, scope) index
+         makes both the anti-join and a concurrent duplicate check inexpensive. -->
+    <select id="selectMissingFullAfter" resultType="map">
+        SELECT v.file_id AS fileId,
+               v.version_id AS versionId
+          FROM files_versions v
+         WHERE v.version_id &gt; #{afterVersionId}
+           AND NOT EXISTS (
+               SELECT 1 FROM dlp_scans s
+                WHERE s.version_id = v.version_id AND s.scope = 'FULL'
+           )
+         ORDER BY v.version_id ASC
+         LIMIT #{limit}
+    </select>
+
+    <select id="countMissingFull" resultType="long">
+        SELECT COUNT(*)
+          FROM files_versions v
+         WHERE NOT EXISTS (
+               SELECT 1 FROM dlp_scans s
+                WHERE s.version_id = v.version_id AND s.scope = 'FULL'
+           )
+    </select>
+
+    <select id="countFullByState" resultType="map">
+        SELECT status, verdict, COUNT(*) AS total
+          FROM dlp_scans
+         WHERE scope = 'FULL'
+         GROUP BY status, verdict
+    </select>
+
     <select id="selectPending" resultType="map">
         SELECT id,
                file_id    AS fileId,
                version_id AS versionId,
                scope,
-               attempts
+               attempts,
+               run_generation AS runGeneration
           FROM dlp_scans
          WHERE status = 'PENDING'
          ORDER BY created_at ASC, id ASC
@@ -40,19 +80,24 @@
         UPDATE dlp_scans
            SET status = 'PROCESSING',
                attempts = attempts + 1,
+               run_generation = run_generation + 1,
                updated_at = #{now}
          WHERE id = #{id} AND status = 'PENDING'
     </update>
 
     <!--
-      정체 작업 회수. 시도 횟수를 함께 올리는 것이 중요하다.
-      올리지 않으면 점유 직후 반복 사망하는 작업이 실패로 확정되지 못하고
-      영원히 순환한다.
+      claimGeneration already consumed one attempt. A stale claim must not consume
+      a second attempt. At the worker's configured MAX_ATTEMPTS, stop retries.
+      Bump generation so a timed-out worker cannot persist a late result.
     -->
     <update id="requeueStale">
         UPDATE dlp_scans
-           SET status = 'PENDING',
-               attempts = attempts + 1,
+           SET status = CASE WHEN attempts &gt;= #{maxAttempts} THEN 'FAILED' ELSE 'PENDING' END,
+               last_error = CASE WHEN attempts &gt;= #{maxAttempts}
+                    THEN 'Timed out while PROCESSING; retry limit reached'
+                    ELSE 'Timed out while PROCESSING; retry scheduled' END,
+               run_generation = run_generation + 1,
+               engine_run_id = NULL,
                updated_at = #{now}
          WHERE status = 'PROCESSING' AND updated_at &lt; #{threshold}
     </update>
@@ -124,7 +169,9 @@
                attempts,
                last_error    AS lastError,
                created_at    AS createdAt,
-               updated_at    AS updatedAt
+               updated_at    AS updatedAt,
+               engine_run_id AS engineRunId,
+               run_generation AS runGeneration
           FROM dlp_scans
          WHERE version_id = #{versionId} AND scope = #{scope}
          LIMIT 1
@@ -169,6 +216,9 @@
         UPDATE dlp_scans
            SET status = 'PENDING',
                attempts = 0,
+               run_generation = run_generation + 1,
+               engine_run_id = NULL,
+               method = NULL,
                verdict = NULL,
                total_score = NULL,
                max_severity = NULL,
@@ -176,7 +226,7 @@
                note = NULL,
                last_error = NULL,
                updated_at = #{now}
-         WHERE version_id = #{versionId} AND scope = #{scope}
+         WHERE version_id = #{versionId} AND scope = #{scope} AND status != 'PROCESSING'
     </update>
 
 </mapper>

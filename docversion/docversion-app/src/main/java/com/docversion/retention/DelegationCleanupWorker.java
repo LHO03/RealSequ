@@ -17,6 +17,7 @@ import java.time.Instant;
  * RetentionCleanupWorker와 동일한 @Scheduled 메커니즘.
  */
 @Component
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="docversion.modules.versioning",havingValue="true",matchIfMissing=true)
 public class DelegationCleanupWorker {
 
     private static final Logger log = LoggerFactory.getLogger(DelegationCleanupWorker.class);

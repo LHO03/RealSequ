@@ -177,7 +177,7 @@ public class TikaDocumentTextExtractor implements DocumentTextExtractor {
                 // 잡혀 있다)에 걸리면서 검사 결과의 note에 남는다.
                 log.info("[텍스트 추출] 상한({}자)에 걸려 앞부분 {}자만 사용합니다 (mime={}): {}",
                         maxChars, partial.length(), content.mimeType(), e.getMessage());
-                return new DiffTypes.ExtractionResult(true, partial);
+                return new DiffTypes.ExtractionResult(true, partial, false);
             }
             // 손상 파일·암호화 문서 등 — 건질 것이 없다. DiffService가 HASH_ONLY로 폴백한다.
             log.info("[텍스트 추출] 실패 (mime={}): {}", content.mimeType(), e.getMessage());

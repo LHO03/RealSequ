@@ -12,6 +12,7 @@ import java.util.Map;
  * <p>P1: 예외→HTTP 매핑은 GlobalExceptionHandler로 일원화(값 검증 실패→400, 정책 없음→404).
  */
 @RestController
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="docversion.modules.versioning",havingValue="true",matchIfMissing=true)
 @RequestMapping("/api/retention")
 public class RetentionController {
 

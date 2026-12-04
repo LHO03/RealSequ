@@ -1,0 +1,23 @@
+{
+  "trial_digest": "a14213b501a7427f8396184ba8d7194ae35f082b799cf6b1b45d35c8202869fc",
+  "model_key": "mbert",
+  "seed": 42,
+  "trial_index": 0,
+  "trial": {
+    "learning_rate": 2e-05,
+    "effective_batch_size": 8,
+    "epochs": 10,
+    "max_length": 512
+  },
+  "best_epoch": 10,
+  "validation_score": 1.0,
+  "validation_sspa_cross": 1.0,
+  "validation_non_pii_name_fp_rate": 0.0,
+  "validation_entity_f1": 0.9896536212325686,
+  "epochs_run": 10,
+  "early_stopped": false,
+  "total_parameters": 177272845,
+  "trainable_parameters": 177272845,
+  "checkpoint_relative": "mbert\\trial_000\\seed_42\\best",
+  "checkpoint_digest": "b677fb58b3e183e925917f74c6e719a62475e35e93d71e060a385f028e248cb8"
+}

@@ -1,0 +1,10 @@
+# Inference packages from the delivered same_surface_pii requirements.txt.
+# Python 3.11 was used by the provider. Select the appropriate PyTorch
+# CPU/CUDA wheel for the target host before installing this file.
+torch==2.8.0
+transformers==4.57.3
+tokenizers==0.22.1
+sentencepiece==0.2.1
+huggingface-hub==0.36.0
+numpy==2.2.6
+safetensors==0.6.2

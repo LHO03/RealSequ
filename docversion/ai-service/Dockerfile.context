@@ -1,0 +1,29 @@
+FROM python:3.12.16-slim-bookworm
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1 \
+    TOKENIZERS_PARALLELISM=false
+
+WORKDIR /service
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Use CPU inference for a host-independent Compose baseline. The direct library
+# versions match the locally validated context service; the CPU torch wheel is
+# the official PyTorch 2.7.1 build for Linux.
+COPY ai-service/requirements-container.txt ./requirements-container.txt
+RUN python -m pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.7.1 \
+    && python -m pip install --no-cache-dir -r requirements-container.txt \
+    && python -m pip check
+
+COPY ai-service/server.py ./server.py
+COPY ai-service/ai_service ./ai_service
+
+EXPOSE 8060
+
+CMD ["python", "server.py", "--context-model", "/models/seed_42/best", "--expected-checkpoint-sha256", "042d4e83def8a7ecfe871f7ddad1dc0b29aca4261de9a2bd0837462534e05f53", "--device", "cpu", "--host", "0.0.0.0", "--port", "8060"]

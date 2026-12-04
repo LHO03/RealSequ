@@ -1,13 +1,15 @@
-# DocumentWorkflowAPI — 민감 데이터 판별 및 문서 형상관리
+# DocumentWorkflowAPI — 민감 데이터 판별·AI 연계·문서 형상관리
 
-RD-SRS **5.x의 민감 데이터 판별(DLP)**과 **9.x의 문서 형상관리**를 구현하는 서버 프로젝트입니다.
+RD-SRS **5.x의 민감 데이터 판별(DLP)**, **6.1의 AI 추론 연계**, **9.x의 문서 형상관리**를 구현하는 서버 프로젝트입니다.
 문서 저장·수정 시 버전을 생성하고, 민감정보 검사, 변경 이력·비교, 상태·승인, 알림 및 보존 정책을 제공합니다.
 
 현재 실행 구현은 `docversion/`의 **Java 21 · Spring Boot · MyBatis · MariaDB** 기반 멀티모듈입니다.
 Nextcloud의 버전·활동·워크플로 구조를 참조했으며, 제공하는 Docker Compose는 **Nextcloud와 연동하지 않는 독립 실행 구성**입니다.
 
+배포 저장소에는 AI 추론 서비스 코드와 GUI, 기본 문맥 모델의 추론용 체크포인트·토크나이저가 포함됩니다. 모델 가중치는 Git LFS로 관리하며 추가 모델·학습 자료·실험 데이터는 포함하지 않습니다. Git LFS 파일을 받지 않은 환경에서는 AI 모듈을 끄고 실행해야 합니다.
+
 > 기본 기능의 시연과 개발 검증이 가능한 단계입니다. 전체 요구사항의 운영 검증이 완료된 상태는 아니며,
-> 검사 누락·부분 검사 판정·보존 정책 등 보완 항목이 있습니다. 5.5는 의도적으로 확장 인터페이스와 골격만 유지합니다.
+> 검사 누락·부분 검사 판정·보존 정책 등 보완 항목이 있습니다. 5.5의 기본 로컬 기술 연동은 전달받은 6유형 문맥 모델을 사용하며, 새 5.x 정책은 `SHADOW`에서 평가 중입니다.
 
 ## 요구사항과 구현 범위
 
@@ -16,16 +18,17 @@ Nextcloud의 버전·활동·워크플로 구조를 참조했으며, 제공하�
 | 항목 | 요구사항 | 현재 구현 및 담당 범위 |
 |---|---|---|
 | 5.1 | 저장 문서의 민감 데이터 자동 구분 | 신규 버전마다 전체 검사(FULL)를 예약하고 결과·탐지 항목을 저장·조회 |
-| 5.2 | 수정 자료의 민감 데이터 실시간 구분 | 수정 버전의 FULL 검사와 diff 추가 줄 기반 DELTA 검사. 현재 비동기 후처리이며 실시간 지연 기준 검증 필요 |
+| 5.2 | 수정 자료의 민감 데이터 실시간 구분 | 수정 버전 커밋 후 FULL 검사를 즉시 깨우고 기존 주기 폴링으로 복구. DELTA는 변경 지점 앞뒤 기본 3줄을 포함하는 보조 검사. 합성 TXT·DOCX 소규모 지연 측정 완료, 운영 지연 기준 검증 필요 |
 | 5.3 | 승인 없는 외부 반출 차단 | 리얼시큐 Client 담당. USB·인쇄·이메일·클라우드 반출 차단은 이 서버 단독으로 제공하지 않음 |
-| 5.4 | 다양한 민감정보 형식 식별 | 주민번호·신용카드·계좌·휴대전화·이메일 규칙, 체크섬·문맥 검증, 점수 산정 및 탐지값 마스킹 |
-| 5.5 | 머신러닝 기반 고급 탐지 | **이번 구현 범위에서 보류.** 휴리스틱의 한계로 인터페이스·골격만 유지하며 현재 판정에 참여하지 않음 |
+| 5.4 | 다양한 민감정보 형식 식별 | 주민등록번호·신용카드·계좌·전화·이메일 및 외국인등록번호·성명·주소를 [목표 유형](docversion/DLP_DETECTION_POLICY.md)으로 평가. `DLP_5X_V16`은 H54L-v1 첫 독립 평가에서 엄격 관문 6/72문서·2/24상황, SHADOW 위험한 비민감 판정 6건으로 실패해 `SHADOW` 유지. 평가 자료는 별도 보관 |
+| 5.5 | 머신러닝 기반 고급 탐지 | 전달받은 6유형 문맥 모델을 기술 연동하고 카드·계좌 규칙과 함께 기록. 모델 개발·파인튜닝은 수행하지 않음. 이전 KF-DeBERTa 경로와 V16의 합성 평가 기록은 별도 보존 |
 | 5.6 | 민감정보 유형·분류 기준 관리 | 리얼시큐 Web 담당. 서버는 DB 규칙 적재·요약 조회·reload 제공. 규칙 변경 API는 미제공 |
 | 5.7 | 문서 반출 요청 및 승인 | 리얼시큐 Web 담당. 9.7의 문서 내용 승인과 별도 기능 |
 
-FULL은 해당 버전 전체의 판정을 위한 검사이고, DELTA는 이번 수정에서 추가된 줄을 검사하는 보조 수단입니다.
-결과는 `SENSITIVE`, `NOT_SENSITIVE`, `UNDETERMINED`로 구분합니다. 작업 상태인 `PENDING`, `PROCESSING`, `FAILED`도 함께 확인해야 합니다.
-`NOT_SENSITIVE`는 규칙 점수의 합이 임계값보다 낮다는 의미이므로 민감정보 패턴이 전혀 없다는 뜻과 같지 않습니다.
+FULL은 해당 버전 전체의 판정을 위한 검사입니다. DELTA는 이번 수정의 변경 지점 앞뒤 기본 3줄을 새 버전에서 함께 검사하는 보조 수단입니다. 겹치는 구간은 합치고 떨어진 구간은 각각 검사합니다. 문서 전체의 주 판정은 FULL 결과를 확인해야 합니다.
+문맥 모델과 규칙을 함께 켠 구성은 `CONTEXT_AI_CARD_ACCOUNT_RULE_V1`/`AI_AND_RULE` 판정 출처를 기록합니다. 모델 식별 정보를 얻지 못하면 `AI_MODEL_UNAVAILABLE`/`AI_UNAVAILABLE`, 주판정 `UNDETERMINED`로 보류하며 `/api/modules`에도 사용 불가 모드를 표시합니다. 문맥 모델과 모델 사용 불가 상태는 설정상 V16이 `ENFORCE`여도 주판정을 덮어쓰지 않습니다. 기존 KF-DeBERTa 경로의 `AI_ANY_ENTITY_V1`/`AI_PRIMARY`는 레거시 모드에 남습니다. 작업 상태인 `PENDING`, `PROCESSING`, `FAILED`와 검사 범위를 함께 확인해야 합니다.
+`NOT_SENSITIVE`는 민감정보가 전혀 없다는 보증이 아닙니다. V16 비교 정책에서는 필요한 검사 경로와 문서 범위가 모두 완료됐는지도 함께 평가합니다. 이전 KF-DeBERTa 경로의 H54L-v1 합성 평가에서는 SHADOW 위험한 비민감 판정 6건, 당시 AI 주 판정의 위험한 비민감 판정 9건이 확인됐습니다. 이 수치는 새 문맥 모델의 결과가 아닙니다. V16을 `ENFORCE`로 전환하지 않았습니다.
+9건은 합성 문서의 `FULL` 검사 최종 판정 오류 수이며 실제 유출 건수가 아닙니다. `SHADOW` 비교 결과는 주판정을 자동으로 차단하지 않습니다. 외부 반출 차단은 5.3 Client 담당이므로 이 서버의 검사 결과만으로 반출 허가를 판단할 수 없습니다.
 
 ### RD-SRS-9.x — 문서 형상관리
 
@@ -53,32 +56,36 @@ DocumentWorkflowAPI/
 ├── Diffservice.h                    # 선행 diff 설계
 ├── Schema.sql                       # C++ 단계 스키마
 ├── Review_notes.md                  # 의사코드 검토 이력
-├── docversion/
-│   ├── pom.xml                      # Maven 부모 프로젝트
-│   ├── dlp-core/                    # 5.x 탐지 엔진과 API, Spring 비의존
-│   ├── docversion-app/              # 9.x 서비스, HTTP API, DB 및 DLP 연계
-│   ├── dlp-eval/                    # DLP 평가 문서·정답표·측정 스크립트
-│   ├── compose.yaml                # 앱·MariaDB·Adminer·MailHog
-│   ├── Dockerfile
-│   └── INSTALL.md
-├── MoM/                            # 회의 자료
-└── report/                         # 보고서
+├── experiments/same_surface_pii/    # 의료상담 문맥 PII 별도 학습 실험
+└── docversion/
+    ├── pom.xml                      # Maven 부모 프로젝트
+    ├── dlp-core/                    # 5.x 탐지 엔진과 API, Spring 비의존
+    ├── ai-core/                     # Java AI 계약과 HTTP 연결
+    ├── ai-service/                  # Python 추론 서비스와 GUI 코드
+    ├── models/                      # 기본 문맥 모델 한 세트, 가중치는 Git LFS
+    ├── docversion-app/              # 공통 Spring 앱, 5.x·6.1·9.x 연계
+    ├── compose.yaml                # 앱·MariaDB·Adminer·MailHog
+    ├── Dockerfile
+    └── INSTALL.md
 ```
 
 C++ 자료는 9.x 업무 규칙의 선행 설계 기준입니다. 해당 업무 규칙을 변경할 때는 C++ 설계와의 정합성도 확인합니다.
 실행 방법·DB 마이그레이션·현재 DLP 동작은 Java 구현을 기준으로 설명합니다.
-앱이 사용하는 스키마는 `docversion-app/src/main/resources/db/migration/`의 Flyway **V1~V18**입니다.
+앱이 사용하는 스키마는 `docversion-app/src/main/resources/db/migration/`의 Flyway **V1~V19**입니다.
 
 ## 실행
 
 Docker Engine과 Compose가 필요합니다. 앱은 컨테이너에서 빌드하므로 실행만 할 때 호스트에 Java·Maven을 설치할 필요는 없습니다.
 
-저장소 루트에서:
+모델 파일 없이 앱을 실행할 때는 AI 모듈을 끕니다. 저장소 루트의 PowerShell에서:
 
-```bash
+```powershell
 cd docversion
-docker compose up --build
+$env:DOCVERSION_MODULE_AI = 'false'
+docker compose --profile container-app up --build
 ```
+
+AI 기능과 독립 AI GUI를 사용하려면 Git LFS 모델 파일을 받은 뒤 [AI Docker 실행 안내](docversion/AI_DOCKER.md)에 따라 AI 프로필을 먼저 시작합니다. AI 프로필을 선택하지 않은 기본 Compose 실행은 AI 모듈을 끕니다. 모델 파일 SHA와 교체 옵션은 [문맥 모델 실행 안내](docversion/ai-service/README_CONTEXT.md)에 있습니다.
 
 | 서비스 | 주소 | 용도 |
 |---|---|---|
@@ -90,7 +97,7 @@ docker compose up --build
 `admin`은 보존 정책·DLP 규칙·알림 아웃박스 관리 권한을 가집니다.
 운영 환경에서는 `SPRING_PROFILES_ACTIVE=prod`를 지정하고 별도로 계정·접속 구성을 준비해야 합니다.
 
-## 검증과 DLP 평가
+## 검증
 
 Java 21과 Maven을 사용하여 `docversion/`에서 실행합니다.
 
@@ -99,26 +106,24 @@ mvn -pl dlp-core test   # 탐지 엔진 단위 시험, Docker 불필요
 mvn test               # 전체 시험, MariaDB Testcontainers를 위한 Docker 필요
 ```
 
-서버 기동 후 HTTP 통합 시험과 DLP 평가를 실행할 수 있습니다.
+서버 기동 후 HTTP 통합 시험을 실행할 수 있습니다.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\docversion_test.ps1
-cd dlp-eval
-powershell -ExecutionPolicy Bypass -File .\measure-dlp.ps1
 ```
 
 2026-09-05 코드 검토에서는 기존 Docker 비의존 테스트 **74건(엔진 47건, 앱 27건)**이 통과했습니다.
 해당 검토에서는 MariaDB·HTTP 전체 통합 시험, SMTP 전달 및 부하 시험을 재실행하지 않았습니다.
 
 DLP 평가 자료에는 2026-08-31 측정 결과와 이를 반영한 V18 계좌·카드 규칙 조정이 기록되어 있습니다.
-현재 평가 세트는 **문서 25종·파일 63개(TXT 25, DOCX 19, PDF 19)**입니다.
-기존 측정 기록, 수정 후 회귀 시험, 최신 전체 평가 결과는 구분해서 해석해야 합니다.
+기존 측정 세트는 **문서 25종·파일 63개(TXT 25, DOCX 19, PDF 19)**입니다. 별도의 5.4 독립 합성 자료와 회귀 자료는 배포 저장소 밖에 보관합니다.
+기존 측정 기록, 수정 후 회귀 시험, 첫 블라인드 결과는 구분해서 해석해야 합니다.
 
 ## 알려진 제약과 보완 항목
 
 - **DLP 판정:** 앞 500만 자까지만 검사하고도 비민감을 확정할 수 있습니다. 부분 추출·부분 검사를 전체 검사와 구분하도록 보완해야 합니다.
-- **작업 내구성:** 버전 커밋 이후 DLP·diff 작업 적재가 실패하면 자동 복구되지 않을 수 있습니다. 기존 버전의 검사 작업 백필도 필요합니다.
-- **실시간성:** FULL 검사는 기본 15초 주기로 최대 20건씩 순차 처리합니다. 수정 수신부터 판정 완료까지의 지연 상한은 검증되지 않았습니다.
+- **작업 내구성:** 새 버전의 DLP `FULL` 작업은 버전과 같은 트랜잭션에서 등록합니다. 기존 버전의 누락 작업 백필은 8080·8082 저장소 접근 범위를 확인한 뒤 별도 활성화해야 합니다. diff·`DELTA` 작업 적재 실패 복구는 남아 있습니다.
+- **실시간성:** 수정 버전 커밋 후 해당 FULL 검사를 즉시 깨우며, 기본 15초 주기의 폴링은 누락·재시도를 복구합니다. 4KiB 합성 TXT 동시 10건의 FULL p95 관측값은 2.17초, 합성 DOCX 동시 5건은 1.10초였습니다. PDF·대용량 문서와 운영 부하의 지연 상한은 검증되지 않았습니다.
 - **보존 정책:** 폴더 `/a`가 `/abc`까지 포함하는 접두 검색, 중첩 정책의 최소 보관 기간 충돌, 정책 수정값 검증 누락이 남아 있습니다.
 - **비교·시점 조회:** 비연속 버전 비교 작업을 요청 시 생성하지 않으며, 시점 이전 결과가 없으면 미래 버전을 반환하는 경로가 있습니다.
 - **승인·검사 정합성:** 승인 대리인의 열람 권한, DLP 결과 저장의 트랜잭션, 실행 중 재검사 경합을 보완해야 합니다.
@@ -128,7 +133,7 @@ DLP 평가 자료에는 2026-08-31 측정 결과와 이를 반영한 V18 계좌�
 
 - [서버 구현과 API](docversion/README.md)
 - [설치 및 실행 가이드](docversion/INSTALL.md)
-- [DLP 평가 세트와 측정 이력](docversion/dlp-eval/README.md)
 - [선행 의사코드 검토 기록](Review_notes.md)
+- [문맥 PII 실험 코드 통합 상태](experiments/same_surface_pii/INTEGRATION.md)
 
-문서 갱신: 2026-09-06. 구현 현황은 현재 작업본을 기준으로 합니다.
+문서 갱신: 2026-11-12. 구현 현황은 현재 작업본을 기준으로 합니다.

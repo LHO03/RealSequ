@@ -79,6 +79,28 @@ server:
     max-swallow-size: ${DOCVERSION_MAX_SWALLOW_SIZE:64MB}
 
 docversion:
+  modules:
+    dlp: ${DOCVERSION_MODULE_DLP:true}
+    ai: ${DOCVERSION_MODULE_AI:true}
+    versioning: ${DOCVERSION_MODULE_VERSIONING:true}
+  dlp:
+    # SHADOW records DLP_5X_V18 alongside the current verdict; ENFORCE applies only in supported modes.
+    policy-mode: ${DOCVERSION_DLP_POLICY_MODE:SHADOW}
+    delta:
+      # DELTA 보조 검사는 각 변경 지점의 새 버전 본문 앞뒤 N줄을 독립 검사한다.
+      # FULL은 별도로 전체 문서의 주판정으로 유지된다.
+      context-lines: ${DOCVERSION_DLP_DELTA_CONTEXT_LINES:3}
+    reconcile:
+      # Opt in only after confirming this instance can read every retained version's object.
+      # The 8080 and 8082 deployments may share a DB while using separate storage roots.
+      enabled: ${DOCVERSION_DLP_RECONCILE_ENABLED:false}
+      batch-size: ${DOCVERSION_DLP_RECONCILE_BATCH_SIZE:100}
+      fixed-delay-ms: ${DOCVERSION_DLP_RECONCILE_FIXED_DELAY_MS:60000}
+      initial-delay-ms: ${DOCVERSION_DLP_RECONCILE_INITIAL_DELAY_MS:120000}
+  ai:
+    base-url: ${DOCVERSION_AI_BASE_URL:http://127.0.0.1:8060}
+    connect-timeout-ms: ${DOCVERSION_AI_CONNECT_TIMEOUT_MS:3000}
+    request-timeout-ms: ${DOCVERSION_AI_REQUEST_TIMEOUT_MS:90000}
   # ------------------------------------------------------------
   # 버전 비교 규모 한계 (RD-SRS-9.4)
   #

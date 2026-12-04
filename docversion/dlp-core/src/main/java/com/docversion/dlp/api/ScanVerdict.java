@@ -13,6 +13,9 @@ public enum ScanVerdict {
     /** 민감 데이터가 탐지되었다. 총점이 임계값을 넘은 경우. */
     SENSITIVE,
 
+    /** 검사는 끝났지만 근거가 불충분하거나 충돌하여 검토가 필요한 경우. */
+    REVIEW_REQUIRED,
+
     /** 검사를 수행했으나 민감 데이터가 탐지되지 않았다. */
     NOT_SENSITIVE,
 
